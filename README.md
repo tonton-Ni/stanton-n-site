@@ -2,21 +2,17 @@
 
 ```
 stanton-site/
-├── index.html            主站导航页（一般不用改）
-├── style.css             主站样式
-├── catalog.js            内容清单 ← 新增游戏/教育只改这里
+├── index.html            主页 ← 添加网站只改这里（有模板和注释）
+├── app.js                把内容画成卡片（不用改）
+├── style.css             主页样式
 └── bing-lin-cheng-xia/   兵临城下
     └── index.html
 ```
 
-## 新增内容
+## 添加网站
 
-1. 把项目文件夹放进 `stanton-site/`，入口为 `文件夹名/index.html`
-2. 在 `catalog.js` 的 `ITEMS` 里追加一项（至少填 `id`、`section`（game/edu）和 `title`）
-3. 刷新主站即可，卡片、标签筛选、搜索会自动更新
+1. 把网站文件夹放进 `stanton-site/`，里面要有 `index.html`
+2. 打开主页 `index.html`，找到「✏️ 添加网站」那一段，复制【模板】，把中文换成自己的内容
+3. 保存，刷新浏览器
 
-可选：在项目文件夹里放一张 `cover.png`，并填 `cover: "文件夹名/cover.png"` 作为封面。
-
-直接双击 `index.html` 即可本地打开，无需服务器。
-
-
+直接双击 `index.html` 就能打开，不需要服务器。

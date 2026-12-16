@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>轨道杂化可视化 · sp / sp² / sp³ / sp³d / sp³d²</title>
+<style>
+  :root{
+    --pos:#ff5f6d;
+    --neg:#3ea0ff;
+    --acc:#38e1d0;
+    --dim:#8b9dbb;
+    --line:rgba(130,170,255,.13);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{
+    height:100%;overflow:hidden;background:#04060b;color:#e8eef9;
+    font-family:"Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  #scene{position:fixed;inset:0;display:block;touch-action:none}
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(60% 55% at 62% 42%, rgba(30,80,180,.16), transparent 70%),
+      radial-gradient(45% 45% at 22% 78%, rgba(0,200,190,.10), transparent 70%),
+      radial-gradient(120% 120% at 50% 50%, #05070d 0%, #04060b 60%, #010204 100%);
+  }
+
+  /* ---------- 面板 ---------- */
+  #panel{
+    position:fixed;left:16px;top:16px;bottom:16px;width:344px;z-index:10;
+    display:flex;flex-direction:column;gap:13px;
+    padding:18px 16px;
+    background:linear-gradient(170deg, rgba(19,26,42,.9), rgba(9,13,22,.94));
+    border:1px solid var(--line);border-radius:20px;
+    backdrop-filter:blur(22px) saturate(140%);
+    -webkit-backdrop-filter:blur(22px) saturate(140%);
+    box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+    overflow-y:auto;overflow-x:hidden;
+  }
+  #panel::-webkit-scrollbar{width:5px}
+  #panel::-webkit-scrollbar-thumb{background:rgba(120,160,255,.22);border-radius:3px}
+
+  header h1{
+    font-size:19px;font-weight:600;letter-spacing:.5px;
+    background:linear-gradient(92deg,#8ffcf0,#6aa8ff 60%,#c9a3ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  header p{font-size:11px;color:#55688a;margin-top:4px;letter-spacing:1.6px;text-transform:uppercase}
+
+  .sec-title{
+    display:block;font-size:11px;color:#5f7398;letter-spacing:1.5px;
+    margin-bottom:9px;font-weight:500;
+  }
+  .sec-title span{letter-spacing:0;color:#41526e}
+
+  /* ---------- 模式按钮 ---------- */
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .modes button{
+    padding:9px 0;border-radius:11px;cursor:pointer;font-size:13.5px;font-weight:500;
+    border:1px solid rgba(130,170,255,.16);background:rgba(255,255,255,.028);
+    color:#93a6c4;transition:.16s ease;font-family:inherit;position:relative;
+  }
+  .modes button sup{font-size:9px;vertical-align:super}
+  .modes button:hover{background:rgba(255,255,255,.07);color:#cfe0f7;border-color:rgba(130,170,255,.3)}
+  .modes button.active{
+    background:linear-gradient(140deg,#0d6efd,#00c9c0);
+    color:#fff;border-color:transparent;
+    box-shadow:0 6px 20px rgba(0,140,255,.38), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .modes button.active sup{color:#d9fffb}
+
+  /* ---------- 分段控件 ---------- */
+  .seg{
+    display:flex;gap:4px;padding:4px;border-radius:12px;
+    background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);
+  }
+  .seg button{
+    flex:1;padding:8px 0;border:none;border-radius:9px;cursor:pointer;
+    background:transparent;color:#8ba0bd;font-size:12.5px;font-family:inherit;
+    transition:.16s;font-weight:500;
+  }
+  .seg button:hover{color:#cfe0f7;background:rgba(255,255,255,.05)}
+  .seg button.on{
+    background:linear-gradient(140deg,#0d6efd,#00c9c0);color:#fff;
+    box-shadow:0 4px 14px rgba(0,140,255,.34), inset 0 1px 0 rgba(255,255,255,.22);
+  }
+
+  /* ---------- 信息 ---------- */
+  .geo{
+    border-radius:13px;padding:10px 12px;
+    background:rgba(255,255,255,.026);border:1px solid rgba(255,255,255,.055);
+    font-size:12.5px;line-height:1.65;color:#a9bcd8;
+  }
+  .geo b{color:#e8f3ff;font-weight:600}
+  .geo .kv{display:flex;justify-content:space-between;gap:10px}
+  .geo .kv + .kv{margin-top:3px}
+  .geo .desc{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.07);color:#7387a5;font-size:11.5px;line-height:1.6}
+
+  /* ---------- 轨道列表 ---------- */
+  .orb-list{display:flex;flex-direction:column;gap:6px}
+  .orb{
+    display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;
+    background:rgba(255,255,255,.026);border:1px solid rgba(255,255,255,.05);
+    cursor:pointer;transition:.15s ease;user-select:none;
+  }
+  .orb:hover{background:rgba(255,255,255,.065);border-color:rgba(130,170,255,.22)}
+  .orb.solo{
+    background:rgba(56,225,208,.11);border-color:rgba(56,225,208,.45);
+    box-shadow:0 0 18px rgba(56,225,208,.14) inset;
+  }
+  .orb .dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+  .orb .oname{font-size:12.5px;color:#d7e5f7;font-weight:500;min-width:26px}
+  .orb .obar{flex:1;display:flex;height:4px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.06)}
+  .orb .obar i{display:block;height:100%}
+  .orb .omix{font-size:10.5px;color:#7d90ad;font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+  .orb .oeye{
+    font-size:10px;color:#9db5d6;flex:none;padding:3px 8px;border-radius:6px;
+    background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.14);
+    letter-spacing:.5px;transition:.15s;line-height:1.35;
+  }
+  .orb:hover .oeye{color:#c3d8f5;border-color:rgba(130,170,255,.34);background:rgba(120,170,255,.14)}
+  .grpf{display:flex;gap:5px;margin:0 0 8px}
+  .grpf button{
+    flex:1;font-family:inherit;font-size:10.5px;letter-spacing:.4px;cursor:pointer;
+    padding:5px 0;border-radius:7px;color:#8497b4;
+    background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+    transition:.15s;
+  }
+  .grpf button:hover{color:#cfe0f7;background:rgba(120,170,255,.13);border-color:rgba(130,170,255,.28)}
+  .grpf button.on{
+    color:#04212b;font-weight:700;border-color:transparent;
+    background:linear-gradient(140deg,#38e1d0,#4aa8ff);
+    box-shadow:0 3px 12px rgba(56,225,208,.3);
+  }
+  .grp{font-size:10px;color:#4b6a8c;letter-spacing:1.4px;margin:7px 0 1px 3px;display:flex;align-items:center;gap:7px}
+  .grp::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(140,170,210,.22),transparent)}
+  .orb.loose{background:rgba(140,170,210,.07);border-color:rgba(140,170,210,.14)}
+  .orb.loose .omix{color:#7e93b0;font-size:10px}
+  .orb.solo .oeye{
+    color:#03212b;font-weight:700;border-color:transparent;
+    background:linear-gradient(140deg,#38e1d0,#4aa8ff);
+    box-shadow:0 0 12px rgba(56,225,208,.45);
+  }
+
+  /* ---------- 系数 ---------- */
+  .coef{
+    font-family:"Cascadia Code",Consolas,monospace;font-size:10.5px;line-height:1.68;
+    color:#8fa7c6;padding:8px 10px;border-radius:10px;
+    background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.045);
+    word-break:break-word;
+  }
+  .coef .cs{color:#7fe3ff}
+  .coef .cp{color:#9b8cff}
+  .coef .cd{color:#ffb26b}
+
+  /* ---------- 开关 ---------- */
+  .toggles{display:flex;flex-direction:column;gap:8px}
+  .chk{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12.5px;color:#9fb2cd;user-select:none}
+  .chk input{appearance:none;width:34px;height:19px;border-radius:10px;background:rgba(255,255,255,.09);
+    position:relative;cursor:pointer;transition:.2s;flex:none;border:1px solid rgba(255,255,255,.07)}
+  .chk input::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;
+    background:#7b8dab;transition:.2s}
+  .chk input:checked{background:linear-gradient(90deg,#0d6efd,#00c9c0);border-color:transparent}
+  .chk input:checked::after{left:17px;background:#fff}
+
+  .slider{display:flex;align-items:center;gap:11px;font-size:12px;color:#8497b4;margin-top:2px}
+  .slider input[type=range]{flex:1;-webkit-appearance:none;height:3px;border-radius:2px;
+    background:linear-gradient(90deg,#38e1d0,#3f7dff);outline:none}
+  .slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:#eaf6ff;box-shadow:0 0 9px rgba(56,225,208,.85);cursor:pointer}
+
+  footer{
+    margin-top:auto;padding-top:10px;border-top:1px solid rgba(255,255,255,.055);
+    font-size:10.5px;color:#41526e;line-height:1.6;
+  }
+
+  /* ---------- 标签 ---------- */
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+  .lbl{
+    position:absolute;font-size:11px;font-weight:600;color:#cfe6ff;
+    padding:2px 7px;border-radius:6px;white-space:nowrap;
+    background:rgba(8,14,26,.72);border:1px solid rgba(120,170,255,.28);
+    transform:translate(-50%,-50%);transition:opacity .2s;
+    text-shadow:0 0 8px rgba(0,0,0,.9);
+  }
+
+  /* ---------- 图例 ---------- */
+  #legend{
+    position:fixed;right:18px;bottom:18px;z-index:10;display:flex;flex-direction:column;gap:7px;
+    font-size:11px;color:#7f92b0;padding:11px 14px;border-radius:13px;
+    background:rgba(12,18,30,.7);border:1px solid var(--line);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  #legend div{display:flex;align-items:center;gap:7px}
+  #legend i{width:9px;height:9px;border-radius:50%;display:block;box-shadow:0 0 7px currentColor}
+
+  /* ---------- 单看提示条 ---------- */
+  #soloBar{
+    position:fixed;right:18px;top:18px;z-index:11;display:none;align-items:center;gap:10px;
+    padding:8px 10px 8px 14px;border-radius:12px;font-size:11.5px;color:#9fb2cd;
+    background:rgba(12,18,30,.78);border:1px solid rgba(56,225,208,.28);
+    box-shadow:0 8px 26px rgba(0,0,0,.42);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  #soloBar.show{display:flex}
+  #soloBar b{color:#38e1d0;font-weight:600;letter-spacing:.3px}
+  #soloBar button{
+    font-family:inherit;font-size:11px;color:#d4e6ff;cursor:pointer;
+    padding:4.5px 11px;border-radius:7px;border:1px solid rgba(130,170,255,.28);
+    background:rgba(120,170,255,.14);transition:.15s;
+  }
+  #soloBar button:hover{background:rgba(120,170,255,.28);color:#fff}
+
+  /* ---------- 加载 ---------- */
+  #boot{
+    position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:14px;background:#04060b;font-size:13px;color:#7f92b0;
+    transition:opacity .5s;letter-spacing:.5px;
+  }
+  #boot .ring{
+    width:34px;height:34px;border-radius:50%;
+    border:2px solid rgba(120,170,255,.16);border-top-color:#38e1d0;
+    animation:spin .85s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #boot.done{opacity:0;pointer-events:none}
+
+  @media (max-width:880px){
+    #panel{
+      left:0;right:0;top:auto;bottom:0;
+      width:auto;max-width:100vw;max-height:52vh;
+      border-radius:16px 16px 0 0;border-left:none;border-right:none;border-bottom:none;
+      padding:14px 14px 18px;gap:12px;
+    }
+    #panel > *{min-width:0;max-width:100%}
+    #panel header h1{font-size:16px}
+    .modes{grid-template-columns:repeat(4,1fr);gap:6px}
+    .modes button{padding:8px 0;font-size:12px}
+    .geo .kv{flex-wrap:wrap;gap:2px 10px}
+    .geo .kv b{margin-left:auto}
+    .geo .desc{font-size:11px}
+    #legend{display:none}
+    #soloBar{top:10px;right:10px;font-size:11px}
+    footer{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+
+<aside id="panel">
+  <header>
+    <h1>轨道杂化 · Hybridization</h1>
+    <p>3D Electron Cloud</p>
+  </header>
+
+  <section>
+    <label class="sec-title">杂化类型</label>
+    <div class="modes" id="modes"></div>
+  </section>
+
+  <section id="segWrap">
+    <label class="sec-title">观察视角</label>
+    <div class="seg" id="segView">
+      <button type="button" data-v="pre">杂化前</button>
+      <button type="button" data-v="hybrid" class="on">杂化后</button>
+    </div>
+  </section>
+
+  <section id="geoInfo"></section>
+
+  <section>
+    <label class="sec-title">轨道 <span>· 点右侧「单看」只显示该轨道</span></label>
+    <div class="grpf" id="grpf">
+      <button type="button" data-f="all">全部</button>
+      <button type="button" data-f="hyb">只看杂化</button>
+      <button type="button" data-f="left">只看未杂化</button>
+    </div>
+    <div class="orb-list" id="orbList"></div>
+  </section>
+
+  <section id="coefBox"></section>
+
+  <section>
+    <label class="sec-title">显示设置</label>
+    <div class="toggles">
+      <label class="chk"><input type="checkbox" id="chkRotate"><span>自动旋转</span></label>
+      <label class="chk"><input type="checkbox" id="chkAxes"><span>显示方向轴与标签</span></label>
+      <div class="slider"><span>密度</span><input type="range" id="rngDensity" min="0.35" max="1.7" step="0.05" value="1"></div>
+    </div>
+  </section>
+
+  <footer>拖动旋转 · 滚轮缩放 · 右键平移<br>点轨道条目可单独查看 · Esc 恢复全部</footer>
+</aside>
+
+<div id="legend">
+  <div><i style="background:linear-gradient(135deg,#ff6b6b,#feca57,#38e1d0,#7d8cff);color:#38e1d0"></i>每种颜色 = 一个轨道</div>
+  <div><i style="background:#b9c8dd;color:#b9c8dd"></i>灰蓝 = 未参与杂化</div>
+</div>
+
+<div id="soloBar">
+  <span>单独查看 <b id="soloName">h1</b></span>
+  <button type="button" id="soloAll">显示全部</button>
+</div>
+
+<div id="boot"><div class="ring"></div><div id="bootTxt">正在加载 3D 引擎…</div></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ==================================================================
+   1. 数学核心
+   ================================================================== */
+const TAU = Math.PI * 2;
+const SQRT3 = Math.sqrt(3);
+
+// 归一化实球谐（角向部分 / 单位方向向量）
+const SPH = {
+  s:     1 / Math.sqrt(4 * Math.PI),
+  p:     Math.sqrt(3 / (4 * Math.PI)),
+  dz2:   Math.sqrt(5 / (16 * Math.PI)),
+  dx2y2: Math.sqrt(15 / (16 * Math.PI)),
+  dxy:   Math.sqrt(15 / (4 * Math.PI)),
+};
+
+const BASIS = {
+  s:     (x, y, z) => SPH.s,
+  px:    (x, y, z) => SPH.p * x,
+  py:    (x, y, z) => SPH.p * y,
+  pz:    (x, y, z) => SPH.p * z,
+  dz2:   (x, y, z) => SPH.dz2 * (3 * z * z - 1),
+  dx2y2: (x, y, z) => SPH.dx2y2 * (x * x - y * y),
+  dxy:   (x, y, z) => SPH.dxy * x * y,
+  dxz:   (x, y, z) => SPH.dxy * x * z,
+  dyz:   (x, y, z) => SPH.dxy * y * z,
+};
+
+const BASIS_TXT = { s:'s', px:'pₓ', py:'p_y', pz:'p_z', dz2:'d_z²', dx2y2:'d_x²−y²', dxy:'d_xy', dxz:'d_xz', dyz:'d_yz' };
+const BASIS_DIR = {
+  s: null, px: [1, 0, 0], py: [0, 1, 0], pz: [0, 0, 1],
+  dz2: [0, 0, 1], dx2y2: [1, 0, 0], dxy: [1, 1, 0],
+  dxz: [1, 0, 1], dyz: [0, 1, 1],
+};
+const BASIS_CLS = { s:'cs', px:'cp', py:'cp', pz:'cp', dz2:'cd', dx2y2:'cd', dxy:'cd' };
+
+/* --- Jacobi 对称特征分解 --- */
+function symEig(A0, n) {
+  const A = A0.map(r => r.slice());
+  const V = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+  if (n < 2) return { vals: A.map((r, i) => r[i]), vecs: V };
+  for (let sweep = 0; sweep < 80; sweep++) {
+    let off = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += A[i][j] * A[i][j];
+    if (off < 1e-22) break;
+    for (let p = 0; p < n - 1; p++) {
+      for (let q = p + 1; q < n; q++) {
+        if (Math.abs(A[p][q]) < 1e-17) continue;
+        const th = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]);
+        const c = Math.cos(th), s = Math.sin(th);
+        for (let k = 0; k < n; k++) {
+          if (k === p || k === q) continue;
+          const akp = A[k][p], akq = A[k][q];
+          A[k][p] = c * akp - s * akq; A[p][k] = A[k][p];
+          A[k][q] = s * akp + c * akq; A[q][k] = A[k][q];
+        }
+        const app = A[p][p], aqq = A[q][q], apq = A[p][q];
+        A[p][p] = c * c * app - 2 * s * c * apq + s * s * aqq;
+        A[q][q] = s * s * app + 2 * s * c * apq + c * c * aqq;
+        A[p][q] = A[q][p] = 0;
+        for (let k = 0; k < n; k++) {
+          const vkp = V[k][p], vkq = V[k][q];
+          V[k][p] = c * vkp - s * vkq;
+          V[k][q] = s * vkp + c * vkq;
+        }
+      }
+    }
+  }
+  return { vals: A.map((r, i) => r[i]), vecs: V };
+}
+
+function invSqrtSym(S, n) {
+  const { vals, vecs } = symEig(S, n);
+  const M = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    const inv = 1 / Math.sqrt(Math.max(vals[i], 1e-10));
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++)
+      M[a][b] += inv * vecs[a][i] * vecs[b][i];
+  }
+  return M;
+}
+
+/**
+ * Löwdin 对称正交化：
+ * 给定一组指向 u_i 的"目标轨道"（用球谐在 u_i 上的取值作系数），
+ * 求行向量正交归一、且最大限度保留原方向的杂化系数矩阵。
+ */
+function hybridize(dirs, basisNames) {
+  const n = dirs.length;
+  const fns = basisNames.map(b => BASIS[b]);
+  const W = dirs.map(u => fns.map(f => f(u[0], u[1], u[2])));
+
+  const S = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => {
+      let s = 0;
+      for (let k = 0; k < fns.length; k++) s += W[i][k] * W[j][k];
+      return s;
+    }));
+
+  const M = invSqrtSym(S, n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const row = new Array(fns.length).fill(0);
+    for (let a = 0; a < n; a++) {
+      if (Math.abs(M[i][a]) < 1e-14) continue;
+      for (let k = 0; k < fns.length; k++) row[k] += M[i][a] * W[a][k];
+    }
+    const nrm = Math.hypot(...row) || 1;
+    for (let k = 0; k < row.length; k++) row[k] /= nrm;
+
+    // 让主瓣朝外（正相位）
+    const u = dirs[i];
+    let val = 0;
+    for (let k = 0; k < fns.length; k++) val += row[k] * fns[k](u[0], u[1], u[2]);
+    if (val < 0) for (let k = 0; k < row.length; k++) row[k] = -row[k];
+    out.push(row);
+  }
+  return out;
+}
+
+const vnorm = v => { const L = Math.hypot(...v); return v.map(x => x / L); };
+
+/* ==================================================================
+   2. 几何定义
+   ================================================================== */
+const HYBRIDS = [
+  {
+    id: 'sp', label: 'sp', n: 2,
+    dirs: [[0, 0, 1], [0, 0, -1]],
+    basis: ['s', 'pz'],
+    shape: '直线形', angle: '180°',
+    eg: 'BeCl₂ · CO₂ 的碳',
+    leftovers: [
+      { basis: 'px', note: '与杂化轴垂直' },
+      { basis: 'py', note: '与杂化轴垂直' },
+    ],
+    desc: '1 个 s + 1 个 p，两个杂化轨道沿 z 轴反向排列，各占 50% s 成分。',
+  },
+  {
+    id: 'sp2', label: 'sp<sup>2</sup>', n: 3,
+    dirs: [[1, 0, 0], [-0.5, SQRT3 / 2, 0], [-0.5, -SQRT3 / 2, 0]],
+    basis: ['s', 'px', 'py'],
+    shape: '平面三角形', angle: '120°',
+    eg: 'BF₃ · 乙烯 C=C',
+    leftovers: [
+      { basis: 'pz', note: '垂直于 sp² 平面，可形成 π 键' },
+    ],
+    desc: '1 个 s + 2 个 p，三瓣共面互成 120°，每个轨道 s 成分 1/3。',
+  },
+  {
+    id: 'sp3', label: 'sp<sup>3</sup>', n: 4,
+    dirs: [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].map(vnorm),
+    basis: ['s', 'px', 'py', 'pz'],
+    shape: '正四面体', angle: '109.47°',
+    eg: 'CH₄ · 金刚石 · NH₃',
+    leftovers: [],
+    desc: '1 个 s + 3 个 p，四个等价轨道指向正方体交错顶点，s 成分 25%。',
+  },
+  {
+    id: 'sp3d', label: 'sp<sup>3</sup>d', n: 5,
+    dirs: [[0, 0, 1], [0, 0, -1], [1, 0, 0],
+           [-0.5, SQRT3 / 2, 0], [-0.5, -SQRT3 / 2, 0]],
+    basis: ['s', 'px', 'py', 'pz', 'dz2', 'dx2y2', 'dxy'],
+    shape: '三角双锥', angle: '90° / 120°',
+    eg: 'PCl₅ · PF₅',
+    leftovers: [
+      { basis: 'dxz', note: '常作非键 / 反馈键轨道' },
+      { basis: 'dyz', note: '常作非键 / 反馈键轨道' },
+    ],
+    desc: 's + 3p + 1d，2 个轴向 + 3 个赤道方向。d 轨道参与使 5 个方向同时正交。',
+  },
+  {
+    id: 'sp3d2', label: 'sp<sup>3</sup>d<sup>2</sup>', n: 6,
+    dirs: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+    basis: ['s', 'px', 'py', 'pz', 'dz2', 'dx2y2'],
+    shape: '正八面体', angle: '90° / 180°',
+    eg: 'SF₆ · [Fe(CN)₆]³⁻',
+    leftovers: [
+      { basis: 'dxy', note: 't₂g 组，不指向配体' },
+      { basis: 'dxz', note: 't₂g 组，不指向配体' },
+      { basis: 'dyz', note: 't₂g 组，不指向配体' },
+    ],
+    desc: 's + 3p + 2d，六个方向指向八面体顶点，每个轨道 s 成分 1/6。',
+  },
+  {
+    id: 'dsp2', label: 'dsp<sup>2</sup>', n: 4,
+    dirs: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]],
+    basis: ['s', 'px', 'py', 'dx2y2'],
+    shape: '平面四方形', angle: '90°',
+    eg: '[PtCl₄]²⁻ · [Ni(CN)₄]²⁻',
+    leftovers: [
+      { basis: 'pz', note: '垂直于四方平面' },
+      { basis: 'dxy', note: '非键 d 轨道' },
+      { basis: 'dxz', note: '非键 d 轨道' },
+      { basis: 'dyz', note: '非键 d 轨道' },
+    ],
+    desc: '1 个内层 d + s + 2p，四瓣共面成十字，d 提供四叶对称。',
+  },
+];
+
+const ATOMIC = [
+  { name: 's',       basis: ['s'],     dir: null,      dist: 5.4, txt: '球形' },
+  { name: 'pₓ',      basis: ['px'],    dir: [1, 0, 0], dist: 5.4, txt: '哑铃' },
+  { name: 'p_y',     basis: ['py'],    dir: [0, 1, 0], dist: 5.4, txt: '哑铃' },
+  { name: 'p_z',     basis: ['pz'],    dir: [0, 0, 1], dist: 6.4, txt: '哑铃' },
+  { name: 'd_z²',    basis: ['dz2'],   dir: [0, 0, 1], dist: 4.4, txt: '双瓣+环' },
+  { name: 'd_x²−y²', basis: ['dx2y2'], dir: [1, 0, 0], dist: 6.4, txt: '四叶' },
+  { name: 'd_xy',    basis: ['dxy'],   dir: [1, 1, 0], dist: 5.4, txt: '四叶' },
+];
+
+const HEXCACHE = {};
+function hexToRgb(h) {
+  if (HEXCACHE[h]) return HEXCACHE[h];
+  const n = parseInt(h.slice(1), 16);
+  const v = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  HEXCACHE[h] = v; return v;
+}
+
+const ORB_COLORS = ['#ff6b6b', '#feca57', '#38e1d0', '#7d8cff', '#c88bff', '#ff9ff3', '#6bd5a0'];
+
+/* ==================================================================
+   3. 点云采样（电子云 = |ψ| 的随机采样）
+   ================================================================== */
+const POS_RGB = [1.00, 0.34, 0.40];
+const NEG_RGB = [0.26, 0.64, 1.00];
+const R_SCALE = 0.66;     // 径向尺度（视觉用）
+const R_CUT = 7.4;
+const R_IN = 1.05;        // 内截断：核附近让位，让各瓣分离
+const DENSITY_REF = 12000;
+
+function sampleOrbital(coeffs, basisNames, count, tint) {
+  const fns = basisNames.map(b => BASIS[b]);
+  const nf = fns.length;
+
+  // --- 角向函数 ---
+  const ang = (x, y, z) => {
+    let v = 0;
+    for (let i = 0; i < nf; i++) v += coeffs[i] * fns[i](x, y, z);
+    return v;
+  };
+
+  // --- 估角向最大值 ---
+  let fmax = 1e-7;
+  for (let i = 0; i < 30000; i++) {
+    const z = 2 * Math.random() - 1;
+    const ph = TAU * Math.random();
+    const rr = Math.sqrt(1 - z * z);
+    const v = Math.abs(ang(rr * Math.cos(ph), rr * Math.sin(ph), z));
+    if (v > fmax) fmax = v;
+  }
+
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const siz = new Float32Array(count);
+
+  let n = 0, guard = 0;
+  const guardMax = count * 140;
+  while (n < count && guard < guardMax) {
+    guard++;
+
+    // 径向：p(r) ∝ r²·R(r)²，R(r)=r·e^{-r/κ} ⇒ Gamma(shape=4, scale=κ/2)
+    let g = 0;
+    for (let i = 0; i < 4; i++) g -= Math.log(1 - Math.random());
+    const r = R_SCALE * g;
+    if (r > R_CUT || r < R_IN) continue;
+
+    // 方向均匀
+    const z = 2 * Math.random() - 1;
+    const ph = TAU * Math.random();
+    const rr = Math.sqrt(Math.max(0, 1 - z * z));
+    const ux = rr * Math.cos(ph), uy = rr * Math.sin(ph), uz = z;
+
+    const fv = ang(ux, uy, uz);
+    const p = Math.min(1, Math.abs(fv) / fmax);
+    // 方向按 |ψ|^2.8 加权采样（真实概率为 |ψ|²，略提高指数以增强瓣的对比度）
+    if (Math.random() > Math.pow(p, 2.2)) continue;
+
+    // 负相位点更稀疏，适度提亮以便看清小瓣
+    const t0 = Math.min(1, (0.50 + 0.50 * Math.sqrt(p)) * (fv >= 0 ? 1 : 1.3));
+    // 统一按轨道着色；负相位一侧压暗，保留一点体积层次
+    const c = tint || POS_RGB;
+    const t = fv >= 0 ? t0 : t0 * 0.62;
+    const i3 = n * 3;
+    pos[i3] = ux * r; pos[i3 + 1] = uy * r; pos[i3 + 2] = uz * r;
+    col[i3] = c[0] * t; col[i3 + 1] = c[1] * t; col[i3 + 2] = c[2] * t;
+    siz[n] = 0.058 + 0.095 * Math.sqrt(p);
+    n++;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
+  geo.setAttribute('aColor',   new THREE.BufferAttribute(col.subarray(0, n * 3), 3));
+  geo.setAttribute('aSize',    new THREE.BufferAttribute(siz.subarray(0, n), 1));
+
+  return { geo, count: n, fmax };
+}
+
+const VERT = `
+  attribute float aSize;
+  attribute vec3 aColor;
+  uniform float uPR;
+  varying vec3 vColor;
+  varying float vFade;
+  void main(){
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aSize * uPR * (540.0 / max(-mv.z, 0.1));
+    float d = length(mv.xyz);
+    vFade = clamp(1.45 - d * 0.048, 0.28, 1.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const FRAG = `
+  uniform float uOpacity;
+  varying vec3 vColor;
+  varying float vFade;
+  void main(){
+    vec2 d = gl_PointCoord - vec2(0.5);
+    float r2 = dot(d, d);
+    if (r2 > 0.25) discard;
+    float a = exp(-r2 * 9.0) * uOpacity * vFade;
+    gl_FragColor = vec4(vColor, a);
+  }
+`;
+
+/* ==================================================================
+   4. Three.js 场景
+   ================================================================== */
+const canvas = document.getElementById('scene');
+const labelsEl = document.getElementById('labels');
+
+const PR = Math.min(window.devicePixelRatio || 1, 2);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(PR);
+renderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 500);
+camera.up.set(0, 0, 1);                 // z 轴朝上（物理惯例）
+camera.position.set(10, -12.2, 8.2);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.minDistance = 4;
+controls.maxDistance = 34;
+controls.autoRotateSpeed = 1.1;
+
+const root = new THREE.Group();
+scene.add(root);
+
+// 中心原子
+const nucleus = new THREE.Mesh(
+  new THREE.SphereGeometry(0.16, 20, 20),
+  new THREE.MeshBasicMaterial({ color: 0xffe9b0 })
+);
+scene.add(nucleus);
+
+// 方向轴 + 标签容器
+const axisGroup = new THREE.Group();
+axisGroup.visible = false;
+scene.add(axisGroup);
+
+let orbitObjs = [];   // { pts, mat, label, uiColor }
+let labelObjs = [];
+let curC = null, curG = null;
+
+/* ---------- 构建某一模式 ---------- */
+function clearScene() {
+  for (const o of orbitObjs) {
+    root.remove(o.pts);
+    o.pts.geometry.dispose();
+    o.mat.dispose();
+  }
+  orbitObjs = [];
+  labelObjs.forEach(l => l.el.remove());
+  labelObjs = [];
+  while (axisGroup.children.length) {
+    const c = axisGroup.children[0];
+    axisGroup.remove(c);
+    c.geometry?.dispose(); c.material?.dispose();
+  }
+}
+
+function addOrbital(coeffs, basisNames, count, uiColor, labelText, dir, dist) {
+  const tint = hexToRgb(uiColor);
+  const { geo } = sampleOrbital(coeffs, basisNames, count, tint);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uPR: { value: PR }, uOpacity: { value: 0.34 } },
+    vertexShader: VERT, fragmentShader: FRAG,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  root.add(pts);
+
+  let label = null;
+  if (labelText && dir) {
+    const d = dist || 6.6;
+    const el = document.createElement('div');
+    el.className = 'lbl';
+    el.textContent = labelText;
+    el.style.borderColor = uiColor + '66';
+    el.style.color = uiColor;
+    labelsEl.appendChild(el);
+    label = { el, pos: new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(d) };
+    labelObjs.push(label);
+
+    // 方向虚线
+    const g = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(0.3),
+      new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(d - 0.9),
+    ]);
+    const m = new THREE.LineDashedMaterial({
+      color: new THREE.Color(uiColor), transparent: true, opacity: 0.32,
+      dashSize: 0.35, gapSize: 0.3,
+    });
+    const line = new THREE.Line(g, m);
+    line.computeLineDistances();
+    axisGroup.add(line);
+  }
+
+  orbitObjs.push({ pts, mat, label, uiColor, name: labelText || '' });
+  return orbitObjs.length - 1;
+}
+
+const state = { mode: 'sp3', view: 'hybrid', solo: -1, density: 1, filter: 'all' };
+const LEFTOVER_COLOR = '#b9c8dd';
+
+function build() {
+  clearScene();
+
+  if (state.mode === 'atomic') {
+    curC = null; curG = null;
+    const per = Math.round(DENSITY_REF * 0.55 * state.density);
+    ATOMIC.forEach((o, i) => {
+      addOrbital([1], o.basis, per, ORB_COLORS[i], o.name, o.dir, o.dist);
+    });
+    state.solo = 0;
+    state.filter = 'all';
+  } else {
+    const g = HYBRIDS.find(h => h.id === state.mode);
+    curG = g;
+    const los = g.leftovers || [];
+
+    if (state.view === 'pre') {
+      // ── 杂化前：参与杂化的原始原子轨道，各管各的方向 ──
+      curC = null;
+      const per = Math.round(Math.min(DENSITY_REF, 100000 / g.basis.length) * state.density);
+      g.basis.forEach((b, i) => {
+        addOrbital([1], [b], per, ORB_COLORS[i], BASIS_TXT[b], BASIS_DIR[b], 5.5);
+      });
+    } else {
+      // ── 杂化后：杂化轨道 + 未参与杂化的轨道 ──
+      const C = hybridize(g.dirs, g.basis);
+      curC = C;
+      const total = g.n + los.length;
+      const per = Math.round(Math.min(DENSITY_REF, 100000 / total) * state.density);
+      C.forEach((row, i) => {
+        addOrbital(row, g.basis, per, ORB_COLORS[i], 'h' + (i + 1), g.dirs[i], 5.5);
+      });
+      los.forEach(lo => {
+        addOrbital([1], [lo.basis], per, LEFTOVER_COLOR, BASIS_TXT[lo.basis], BASIS_DIR[lo.basis], 5.8);
+      });
+    }
+    state.solo = -1;
+    state.filter = 'all';
+  }
+
+  applySolo();
+  renderPanel();
+  renderSeg();
+}
+
+function renderSeg() {
+  const wrap = document.getElementById('segWrap');
+  if (!wrap) return;
+  wrap.style.display = (state.mode === 'atomic') ? 'none' : 'block';
+  document.querySelectorAll('#segView button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === state.view);
+  });
+}
+
+function isLeftIdx(i) {
+  return !!(curG && curG.leftovers && i >= curG.n);
+}
+
+function applySolo() {
+  orbitObjs.forEach((o, i) => {
+    let on;
+    if (state.solo >= 0) on = (state.solo === i);
+    else if (state.filter === 'hyb')  on = !isLeftIdx(i);
+    else if (state.filter === 'left') on = isLeftIdx(i);
+    else on = true;
+    o.mat.uniforms.uOpacity.value = on ? 0.44 : 0.038;
+    if (o.label) o.label.el.style.opacity = on ? '1' : '0';
+  });
+  axisGroup.visible = document.getElementById('chkAxes').checked;
+  syncSoloBar();
+  syncFilters();
+}
+
+function syncFilters() {
+  const el = document.getElementById('grpf');
+  if (!el) return;
+  const show = state.mode !== 'atomic' && state.view === 'hybrid' &&
+               !!(curG && curG.leftovers && curG.leftovers.length);
+  el.style.display = show ? 'flex' : 'none';
+  el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === state.filter));
+}
+
+function syncSoloBar() {
+  const bar = document.getElementById('soloBar');
+  const nm = document.getElementById('soloName');
+  if (!bar) return;
+  const o = state.solo >= 0 ? orbitObjs[state.solo] : null;
+  if (o) {
+    nm.textContent = o.name || ('#' + (state.solo + 1));
+    bar.classList.add('show');
+  } else {
+    bar.classList.remove('show');
+  }
+}
+
+function refreshRows() {
+  const rows = orbListEl.querySelectorAll('.orb');
+  rows.forEach((r, idx) => {
+    r.classList.toggle('solo', state.solo === idx);
+    const eye = r.querySelector('.oeye');
+    if (eye) eye.textContent = state.solo === idx ? '全部' : '单看';
+  });
+}
+
+/* ==================================================================
+   5. 面板 UI
+   ================================================================== */
+const modesEl = document.getElementById('modes');
+const orbListEl = document.getElementById('orbList');
+const geoInfoEl = document.getElementById('geoInfo');
+const coefBoxEl = document.getElementById('coefBox');
+
+const ALL_MODES = [
+  { id: 'atomic', label: '原子轨道' },
+  ...HYBRIDS.map(h => ({ id: h.id, label: h.label })),
+];
+
+function renderModes() {
+  modesEl.innerHTML = '';
+  ALL_MODES.forEach(m => {
+    const b = document.createElement('button');
+    b.innerHTML = m.label;
+    if (m.id === state.mode) b.classList.add('active');
+    b.onclick = () => {
+      if (state.mode === m.id) return;
+      state.mode = m.id;
+      renderModes();
+      build();
+    };
+    modesEl.appendChild(b);
+  });
+}
+
+function renderPanel() {
+  if (state.mode === 'atomic') {
+    geoInfoEl.innerHTML =
+      '<div class="geo"><div class="kv"><span>模式</span><b>未杂化原子轨道</b></div>' +
+      '<div class="desc">同一原子上的 s、p、d 轨道彼此正交、方向分离。杂化就是把这些"原料"重新线性组合成方向更集中的新轨道。</div></div>';
+    coefBoxEl.innerHTML = '';
+    orbListEl.innerHTML = '';
+    ATOMIC.forEach((o, i) => orbListEl.appendChild(makeRow(i, o.name, o.txt, null, ORB_COLORS[i])));
+  } else if (state.view === 'pre') {
+    // ── 杂化前 ──
+    const g = curG;
+    geoInfoEl.innerHTML =
+      '<div class="geo">' +
+        '<div class="kv"><span>当前</span><b>杂化前 · 原始原子轨道</b></div>' +
+        '<div class="kv"><span>参与杂化</span><b>' + g.basis.map(b => BASIS_TXT[b]).join(' + ') + '</b></div>' +
+        '<div class="kv"><span>目标构型</span><b>' + g.shape + ' · ' + g.angle + '</b></div>' +
+        '<div class="desc">这些是同一原子上能量不同、方向各异的轨道。它们是杂化的"原料"——注意它们彼此方向并不指向成键方向。</div>' +
+      '</div>';
+
+    orbListEl.innerHTML = '';
+    g.basis.forEach((b, i) => {
+      orbListEl.appendChild(makeRow(i, BASIS_TXT[b], '原子轨道', null, ORB_COLORS[i]));
+    });
+    coefBoxEl.innerHTML =
+      '<label class="sec-title">杂化后的反演</label><div class="coef">' +
+      '<div style="color:#6f86a6">切换上方「杂化后」，可看到同一批轨道经过线性组合，重新指向 ' + g.shape + ' 的各个顶点。</div></div>';
+  } else {
+    const g = curG;
+    const C = curC;
+    const los = g.leftovers || [];
+    const sPct = (C[0][0] ** 2) * 100;
+
+    geoInfoEl.innerHTML =
+      '<div class="geo">' +
+        '<div class="kv"><span>空间构型</span><b>' + g.shape + '</b></div>' +
+        '<div class="kv"><span>键角</span><b>' + g.angle + '</b></div>' +
+        '<div class="kv"><span>杂化轨道</span><b>' + g.n + ' 个等价</b></div>' +
+        '<div class="kv"><span>s 成分</span><b>' + sPct.toFixed(1) + '%</b></div>' +
+        '<div class="desc">' + g.desc + '<br><span style="color:#4e6180">典型：' + g.eg + '</span></div>' +
+      '</div>';
+
+    orbListEl.innerHTML = '';
+    C.forEach((row, i) => {
+      const sp = (row[0] ** 2 * 100);
+      orbListEl.appendChild(makeRow(i, 'h' + (i + 1), sp.toFixed(0) + '% s', sp, ORB_COLORS[i]));
+    });
+
+    if (los.length) {
+      const t = document.createElement('div');
+      t.className = 'grp';
+      t.textContent = '未参与杂化';
+      orbListEl.appendChild(t);
+      los.forEach((lo, k) => {
+        const idx = g.n + k;
+        const row = makeRow(idx, BASIS_TXT[lo.basis], lo.note || '未杂化', null, LEFTOVER_COLOR);
+        row.classList.add('loose');
+        orbListEl.appendChild(row);
+      });
+    }
+
+    renderCoef(C, g);
+  }
+}
+
+function makeRow(i, name, mixTxt, sPct, color) {
+  const el = document.createElement('div');
+  el.className = 'orb' + (state.solo === i ? ' solo' : '');
+  const pct = sPct === null ? 100 : Math.max(0, Math.min(100, sPct));
+  el.innerHTML =
+    '<span class="dot" style="background:' + color + ';color:' + color + '"></span>' +
+    '<span class="oname">' + name + '</span>' +
+    '<span class="obar">' +
+      (sPct === null
+        ? '<i style="width:100%;background:' + color + '55"></i>'
+        : '<i style="width:' + pct + '%;background:linear-gradient(90deg,#38e1d0,#4aa8ff)"></i>' +
+          '<i style="width:' + (100 - pct) + '%;background:linear-gradient(90deg,#7d8cff,#c88bff)"></i>') +
+    '</span>' +
+    '<span class="omix">' + mixTxt + '</span>' +
+    '<span class="oeye">' + (state.solo === i ? '全部' : '单看') + '</span>';
+  el.onclick = () => {
+    state.solo = (state.solo === i) ? -1 : i;
+    applySolo();
+    refreshRows();
+  };
+  return el;
+}
+
+function renderCoef(C, g) {
+  let html = '<label class="sec-title">自动求解的系数</label><div class="coef">';
+  C.forEach((row, i) => {
+    const parts = [];
+    row.forEach((c, k) => {
+      if (Math.abs(c) < 0.015) return;
+      const cls = BASIS_CLS[g.basis[k]];
+      const sign = parts.length === 0 ? (c < 0 ? '−' : '') : (c < 0 ? ' − ' : ' + ');
+      parts.push(sign + '<span class="' + cls + '">' + Math.abs(c).toFixed(3) + ' ' + BASIS_TXT[g.basis[k]] + '</span>');
+    });
+    html += '<div>h' + (i + 1) + ' = ' + parts.join('') + '</div>';
+  });
+  html += '</div>';
+  coefBoxEl.innerHTML = html;
+}
+
+/* ---------- 交互绑定 ---------- */
+document.getElementById('chkRotate').onchange = e => { controls.autoRotate = e.target.checked; };
+document.getElementById('chkAxes').onchange = e => { axisGroup.visible = e.target.checked; };
+document.getElementById('grpf').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || b.dataset.f === state.filter) return;
+  state.filter = b.dataset.f;
+  state.solo = -1;
+  applySolo();
+  refreshRows();
+};
+document.getElementById('soloAll').onclick = () => {
+  state.solo = -1; applySolo(); refreshRows();
+};
+document.getElementById('segView').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || b.dataset.v === state.view) return;
+  state.view = b.dataset.v;
+  build();
+};
+document.getElementById('rngDensity').oninput = e => {
+  state.density = parseFloat(e.target.value);
+  clearTimeout(window.__denT);
+  window.__denT = setTimeout(() => build(), 260);
+};
+
+/* ---------- 外部快捷按键 ---------- */
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.solo !== -1) { state.solo = -1; applySolo(); refreshRows(); }
+  if (e.key === ' ') { e.preventDefault(); const c = document.getElementById('chkRotate'); c.checked = !c.checked; controls.autoRotate = c.checked; }
+});
+
+/* ==================================================================
+   6. 渲染循环
+   ================================================================== */
+function resize() {
+  const W = innerWidth, H = innerHeight;
+  camera.aspect = W / H;
+  if (W > 880) {
+    // 宽屏：视口右移，让电子云避开左侧面板
+    const shift = Math.round(Math.min(185, W * 0.11));
+    camera.setViewOffset(W, H, -shift, 0, W, H);
+  } else {
+    // 窄屏：视口下移，让电子云浮在底部面板之上
+    camera.setViewOffset(W, H, 0, Math.round(H * 0.19), W, H);
+  }
+  renderer.setSize(W, H);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const v3 = new THREE.Vector3();
+function updateLabels() {
+  const W = innerWidth, H = innerHeight;
+  for (const o of orbitObjs) {
+    if (!o.label) continue;
+    v3.copy(o.label.pos).project(camera);
+    const vis = v3.z < 1;
+    o.label.el.style.left = ((v3.x * 0.5 + 0.5) * W) + 'px';
+    o.label.el.style.top = ((-v3.y * 0.5 + 0.5) * H) + 'px';
+    o.label.el.style.display = vis ? 'block' : 'none';
+  }
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  controls.update();
+  updateLabels();
+  renderer.render(scene, camera);
+}
+
+/* ==================================================================
+   7. 启动
+   ================================================================== */
+renderModes();
+build();
+tick();
+
+requestAnimationFrame(() => {
+  const boot = document.getElementById('boot');
+  boot.classList.add('done');
+  setTimeout(() => boot.remove(), 520);
+});
+
+window.addEventListener('error', ev => {
+  const b = document.getElementById('bootTxt');
+  if (b) b.textContent = '3D 引擎加载失败，请检查网络后刷新（需访问 unpkg.com）';
+});
+</script>
+</body>
+</html>

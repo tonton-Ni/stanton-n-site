@@ -7,112 +7,112 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<!-- ======================= 页面骨架（一般不用改） ======================= -->
 <header class="hero">
+  <!-- 网站大标题，可以改成你喜欢的名字 -->
   <h1>Stanton <span>游戏 · 教育</span></h1>
-  <nav id="jump" class="jump"></nav>
+  <nav id="jump" class="jump"></nav>          <!-- 板块跳转按钮，自动生成 -->
   <div class="toolbar">
     <input id="search" type="search" placeholder="搜索…" autocomplete="off">
-    <nav id="tags" class="tags"></nav>
+    <nav id="tags" class="tags"></nav>         <!-- 标签按钮，自动生成 -->
   </div>
 </header>
 
-<main id="sections"></main>
+<main id="sections"></main>                    <!-- 卡片会自动出现在这里 -->
 
 <footer>© <span id="year"></span> Stanton</footer>
 
-<!-- 内容清单：新增项目 / 板块只改 catalog.js -->
-<script src="catalog.js"></script>
+
+<!--
+╔══════════════════════════════════════════════════════════════════╗
+║                ✏️  添加网站：只需要改下面这一段                    ║
+╠══════════════════════════════════════════════════════════════════╣
+║  第 1 步：把网站文件夹放进 stanton-site 文件夹里                   ║
+║           （文件夹里要有 index.html，例如                          ║
+║             stanton-site/my-game/index.html）                     ║
+║  第 2 步：在下面 ITEMS 里，复制一份【模板】，把中文换成你的内容     ║
+║  第 3 步：保存，刷新浏览器，卡片就出现了                           ║
+║                                                                  ║
+║  小提示：                                                         ║
+║   · 每一项用 { } 包起来，两项之间用英文逗号 , 隔开                 ║
+║   · 文字要放在英文双引号 " " 里面                                  ║
+║   · 以 // 开头的行是注释，浏览器会忽略，删掉也没关系               ║
+║   · 改完页面空白了？多半是少了逗号或引号，对照模板检查一下         ║
+╚══════════════════════════════════════════════════════════════════╝
+-->
 <script>
-(function () {
-  const sections = window.SECTIONS || [];
-  const items = (window.ITEMS || [])
-    .filter(g => g && g.id && g.title && !g.hidden)
-    .sort((a, b) => (b.added || "").localeCompare(a.added || ""));
 
-  const $ = id => document.getElementById(id);
-  const main = $("sections"), tagsEl = $("tags"), search = $("search");
-  let activeTag = "全部";
+// ─────────────────────────── 板块 ───────────────────────────
+// 主页上分哪几块。一般不用改。
+// 想再加一个板块（比如“工具”），照着格式加一行：
+//   { id: "tool", title: "工具", icon: "🛠️", desc: "实用小工具" },
+// 然后网站的 section 填 "tool" 就会放进这个板块。
+window.SECTIONS = [
+  { id: "game", title: "游戏", icon: "🎮", desc: "动手玩一玩" },
+  { id: "edu",  title: "教育", icon: "📚", desc: "边看边学" },
+];
 
-  const esc = s => String(s ?? "").replace(/[&<>"']/g,
-    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // 没配颜色时按 id 生成稳定色相
-  const autoColor = id => {
-    let h = 0;
-    for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
-    return `hsl(${h} 55% 48%)`;
-  };
+// ─────────────────────────── 网站列表 ───────────────────────────
+window.ITEMS = [
 
-  const inSection = s => items.filter(g => g.section === s.id);
+  // ===== 兵临城下 =====
+  {
+    id: "bing-lin-cheng-xia",                  // 文件夹名
+    section: "game",                           // 放在哪个板块："game"=游戏，"edu"=教育
+    title: "兵临城下",                          // 卡片上的名字
+    subtitle: "Besieged",                      // 名字旁边的小字（可留空 ""）
+    desc: "调兵遣将，攻城略地的三维策略小游戏。", // 一句话介绍
+    tags: ["策略", "3D"],                       // 标签，可以写多个，也可以留空 []
+    icon: "兵",                                 // 封面上的大字或 emoji
+    color: "#cf4a32",                           // 封面颜色
+    added: "2026-12-15",                        // 添加日期，新的会排在前面
+  },
+  {
+    id: "orbital-hybridization",                // 必填：stanton-site 里那个文件夹的名字（建议用英文/拼音）
+    section: "edu",              // 必填："game" = 游戏板块，"edu" = 教育板块
+    title: "化学键与杂化",             // 必填：卡片上显示的名字
+    subtitle: "orbital-hybridization",                 // 选填：名字旁边的小字，比如英文名
+    desc: "通过三维可视化有机化学的杂化与成键。",            // 选填：卡片上的简介
+    tags: ["有机化学", "杂化","可视化"],      // 选填：标签，不要就写 []
+    icon: "杂化",                    // 选填：封面大字或 emoji，比如 "🧪"；不填就用名字第一个字
+    color: "#2f72ab",             // 选填：封面颜色；不填会自动配色
+    added: "2026-12-16",          // 选填：添加日期
+  },
 
-  function card(g) {
-    const color = g.color || autoColor(g.id);
-    const cover = g.cover
-      ? `<img src="${esc(g.cover)}" alt="" loading="lazy">`
-      : `<span class="icon">${esc(g.icon || [...g.title][0])}</span>`;
-    const tags = (g.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
-    return `
-      <li>
-        <a class="card" href="${encodeURI(g.id)}/index.html" style="--c:${esc(color)}">
-          <div class="cover">${cover}</div>
-          <div class="body">
-            <h3>${esc(g.title)}${g.subtitle ? ` <small>${esc(g.subtitle)}</small>` : ""}</h3>
-            ${g.desc ? `<p>${esc(g.desc)}</p>` : ""}
-            <div class="meta">${tags}</div>
-          </div>
-        </a>
-      </li>`;
-  }
 
-  function renderJump() {
-    $("jump").innerHTML = sections.map(s =>
-      `<a href="#sec-${esc(s.id)}">${esc(s.icon || "")} ${esc(s.title)} <b>${inSection(s).length}</b></a>`
-    ).join("");
-  }
+  /* ===================== 📋 复制模板：从这一行下面开始复制 =====================
 
-  function renderTags() {
-    const all = ["全部", ...new Set(items.flatMap(g => g.tags || []))];
-    tagsEl.innerHTML = all.map(t =>
-      `<button type="button" class="${t === activeTag ? "on" : ""}" data-tag="${esc(t)}">${esc(t)}</button>`
-    ).join("");
-  }
+  {
+    id: "文件夹名",                // 必填：stanton-site 里那个文件夹的名字（建议用英文/拼音）
+    section: "game",              // 必填："game" = 游戏板块，"edu" = 教育板块
+    title: "网站名字",             // 必填：卡片上显示的名字
+    subtitle: "",                 // 选填：名字旁边的小字，比如英文名
+    desc: "一句话介绍",            // 选填：卡片上的简介
+    tags: ["标签1", "标签2"],      // 选填：标签，不要就写 []
+    icon: "字",                    // 选填：封面大字或 emoji，比如 "🧪"；不填就用名字第一个字
+    color: "#2f72ab",             // 选填：封面颜色；不填会自动配色
+    added: "2026-12-16",          // 选填：添加日期
+  },
 
-  function render() {
-    const q = search.value.trim().toLowerCase();
-    const filtering = q || activeTag !== "全部";
-    const match = g =>
-      (activeTag === "全部" || (g.tags || []).includes(activeTag)) &&
-      (!q || [g.title, g.subtitle, g.desc, g.id, ...(g.tags || [])].join(" ").toLowerCase().includes(q));
+  ======================= 📋 复制到这一行上面为止 ======================= */
 
-    main.innerHTML = sections.map(s => {
-      const all = inSection(s);
-      const list = all.filter(match);
-      if (filtering && !list.length) return "";   // 筛选时隐藏没有结果的板块
-      const content = list.length
-        ? `<ul class="grid">${list.map(card).join("")}</ul>`
-        : `<p class="empty">敬请期待</p>`;
-      return `
-        <section class="section" id="sec-${esc(s.id)}">
-          <div class="section-head">
-            <h2>${esc(s.icon || "")} ${esc(s.title)}</h2>
-            ${s.desc ? `<span>${esc(s.desc)}</span>` : ""}
-          </div>
-          ${content}
-        </section>`;
-    }).join("") || `<p class="empty">没有找到匹配的内容</p>`;
-  }
+  /*
+   * 其他可选写法（需要时加进上面的 { } 里）：
+   *
+   *   url: "https://example.com",       // 链接到外部网站（填了就不用放文件夹，id 随便取一个不重复的名字）
+   *   cover: "文件夹名/cover.png",       // 用图片当封面（图片放在该网站文件夹里）
+   *   hidden: true,                     // 暂时不在主页显示（还没做完的网站）
+   */
 
-  tagsEl.addEventListener("click", e => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    activeTag = b.dataset.tag;
-    renderTags(); render();
-  });
-  search.addEventListener("input", render);
+];
 
-  $("year").textContent = new Date().getFullYear();
-  renderJump(); renderTags(); render();
-})();
 </script>
+<!-- ======================= ✏️ 添加网站：到这里结束 ======================= -->
+
+
+<!-- 负责把上面的内容画成卡片，不用改 -->
+<script src="app.js"></script>
 </body>
 </html>
