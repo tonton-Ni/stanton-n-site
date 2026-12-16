@@ -5,6 +5,7 @@ stanton-site/
 ├── index.html            主页 ← 添加网站、改个人介绍只改这里（都有注释模板）
 ├── app.js                把内容画成页面（星尘背景、卡片、统计、日志），不用改
 ├── style.css             主页样式（星尘 + 玻璃拟态主题）
+├── favicon.svg           统一的星空图标（各页面已内联同一份 data URI）
 ├── bing-lin-cheng-xia/   兵临城下
 ├── chem_game/            化学合成游戏
 ├── laplace-oscillator/   拉普拉斯变换
