@@ -4,7 +4,7 @@
  *   2) 统计数字条（数字滚动）
  *   3) 关于我（读取 window.PROFILE）
  *   4) 项目卡片（读取 window.SECTIONS / window.ITEMS）
- *   5) 更新日志（读取 window.LOG，未覆盖的网站按 added 自动汇总）
+ *   5) 更新日志（按 added 日期自动汇总，固定话术，无需手写）
  *   6) 各种小交互：滚动进场、卡片倾斜/聚光、/ 聚焦搜索、回到顶部
  * ⚠️ 平时不需要改这个文件。加网站请去 index.html。
  */
@@ -265,7 +265,6 @@
          <div><h4>${esc(f.title || "")}</h4><p>${esc(f.desc || "")}</p></div>
        </div>`
     ).join("");
-    const now = (profile.now || []).map(t => `<li>${esc(t)}</li>`).join("");
     const links = (profile.links || []).map(l =>
       `<a class="link-pill" href="${esc(l.href || "#")}" target="_blank" rel="noopener">${esc(l.label || "链接")} ↗</a>`
     ).join("");
@@ -287,7 +286,6 @@
         </article>
         <div class="about-side">
           ${fields ? `<div class="fields">${fields}</div>` : ""}
-          ${now ? `<div class="glass now reveal" style="--i:5"><h4><span class="blink">▍</span>正在折腾</h4><ul>${now}</ul></div>` : ""}
         </div>
       </div>`;
   }
@@ -414,50 +412,47 @@
     const el = $("log");
     if (!el) return;
 
-    const manual = Array.isArray(window.LOG) ? window.LOG : [];
-    const covered = new Set(manual.flatMap(e => e.items || []));
-
-    // 没被手写日志提到的网站，按 added 日期自动汇总
+    // 按 added 日期自动汇总：同一天上新的一起记一笔
     const byDate = new Map();
     items.forEach(g => {
-      if (!g.added || covered.has(g.id)) return;
+      if (!g.added) return;
       if (!byDate.has(g.added)) byDate.set(g.added, []);
       byDate.get(g.added).push(g);
     });
-    const auto = [];
+    const entries = [];
     byDate.forEach((list, date) => {
-      auto.push({
+      entries.push({
         date,
-        title: `上线 ${list.length} 个新页面`,
-        text: list.map(g => "《" + g.title + "》").join("、"),
-        items: list.map(g => g.id),
+        // 固定话术：1 个 / 多个 各一套，项目名放在下方可点击的小标签里
+        title: list.length === 1 ? "新项目上线" : "上新 " + list.length + " 个项目",
+        text: list.length === 1
+          ? "新项目上线，点开就能看。"
+          : "又有 " + list.length + " 个新项目上线，点开就能看。",
+        list,
       });
     });
-
-    const entries = manual.concat(auto).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    entries.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     if (!entries.length) { el.remove(); return; }
-
-    const byId = {};
-    items.forEach(g => { byId[g.id] = g; });
 
     el.innerHTML = `
       <div class="sec-head reveal">
         <div><span class="sec-kicker">CHANGELOG</span><h2>更新日志</h2></div>
-        <span class="sec-desc">这里又多了点什么</span>
-        <span class="sec-count">${entries.length} 条更新</span>
+        <span class="sec-desc">每次上新，这里自动记一笔</span>
+        <span class="sec-count">共 ${entries.length} 次上新</span>
       </div>
       <ol class="timeline">
         ${entries.map((e, i) => {
-          const chips = (e.items || []).map(id => byId[id]).filter(Boolean).map(g =>
-            `<span class="log-chip" style="--c:${esc(g.color || autoColor(g.id))}">${esc(g.title)}</span>`
-          ).join("");
+          const chips = e.list.map(g => {
+            const ext = g.url ? ' target="_blank" rel="noopener"' : "";
+            return `<a class="log-chip" href="${esc(linkOf(g))}"${ext} style="--c:${esc(g.color || autoColor(g.id))}">${esc(g.title)}</a>`;
+          }).join("");
           return `<li class="log-item reveal" style="--i:${i + 1}">
             <span class="log-dot" aria-hidden="true"></span>
             <time>${esc(fmtDate(e.date))}</time>
             <div class="log-body">
-              <h4>${esc(e.title || "更新")}</h4>
-              ${e.text ? `<p>${esc(e.text)}</p>` : ""}
-              ${chips ? `<div class="log-chips">${chips}</div>` : ""}
+              <h4>${esc(e.title)}</h4>
+              <p>${esc(e.text)}</p>
+              <div class="log-chips">${chips}</div>
             </div>
           </li>`;
         }).join("")}

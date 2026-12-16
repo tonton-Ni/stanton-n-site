@@ -54,7 +54,7 @@
   <section class="stats" id="stats" aria-label="数据统计"></section>     <!-- 统计数字条，自动生成 -->
   <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
   <div id="sections"></div>                                              <!-- 项目卡片，自动出现在这里 -->
-  <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，来自 LOG + 自动汇总 -->
+  <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，按 added 日期自动生成 -->
 </main>
 
 <footer>
@@ -92,8 +92,7 @@
 ║   · 文字要放在英文双引号 " " 里面                                  ║
 ║   · 以 // 开头的行是注释，浏览器会忽略，删掉也没关系               ║
 ║   · 改完页面空白了？多半是少了逗号或引号，对照模板检查一下         ║
-║   · 下面的 个人介绍(PROFILE) 和 更新日志(LOG) 改起来更随意，       ║
-║     照着现有格式替换文字就行                                       ║
+║   · 个人介绍(PROFILE) 改起来更随意，照着现有格式替换文字就行       ║
 ╚══════════════════════════════════════════════════════════════════╝
 -->
 <script>
@@ -126,12 +125,6 @@ window.PROFILE = {
     { icon: "⚗", title: "化学互动",  desc: "杂化轨道、成键与合成反应，边拖边看边记。" },
     { icon: "◆", title: "小游戏",    desc: "3D 策略、网页合成，玩着玩着就把知识过了一遍。" },
   ],
-  // “正在折腾”列表，可以写 1~4 条
-  now: [
-    "给化学合成游戏补反应库",
-    "打磨杂化轨道 3D 可视化",
-    "研究 SVD 的几何直觉",
-  ],
   // 外部链接（GitHub 等）
   links: [
     { label: "GitHub", href: "https://github.com/tonton-Ni" },
@@ -139,26 +132,8 @@ window.PROFILE = {
 };
 
 
-// ─────────────────────────── 更新日志 ───────────────────────────
-// ✏️ 手写的更新日志。items 里填这次更新涉及的网站 id（会自动变成小标签）；
-//    没被这里提到的网站，会按 added 日期自动生成一条“上线 N 个新页面”。
-window.LOG = [
-  {
-    date: "2026-12-16",
-    title: "一口气上线 4 个新页面",
-    text: "化学键与杂化、化学合成游戏、拉普拉斯变换、奇异值分解。",
-    items: ["orbital-hybridization", "chem_game", "laplace-oscillator", "svd_three_act"],
-  },
-  {
-    date: "2026-12-15",
-    title: "站点开张，《兵临城下》上线",
-    text: "主页第一版 + 三维策略小游戏《兵临城下》。",
-    items: ["bing-lin-cheng-xia"],
-  },
-];
-
-
 // ─────────────────────────── 网站列表 ───────────────────────────
+// 更新日志不用手写：每次新增网站，站点会按 added 日期自动记一笔。
 window.ITEMS = [
 
   // ===== 兵临城下 =====
