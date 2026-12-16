@@ -3,36 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stanton · 游戏合集</title>
+<title>Stanton</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="hero">
-  <h1>Stanton <span>游戏合集</span></h1>
-  <p class="count" id="count"></p>
+  <h1>Stanton <span>游戏 · 教育</span></h1>
+  <nav id="jump" class="jump"></nav>
   <div class="toolbar">
-    <input id="search" type="search" placeholder="搜索游戏…" autocomplete="off">
+    <input id="search" type="search" placeholder="搜索…" autocomplete="off">
     <nav id="tags" class="tags"></nav>
   </div>
 </header>
 
-<main>
-  <ul id="grid" class="grid"></ul>
-  <p id="empty" class="empty" hidden>没有找到匹配的游戏</p>
-</main>
+<main id="sections"></main>
 
 <footer>© <span id="year"></span> Stanton</footer>
 
-<!-- 游戏清单：新增游戏只改 games.js -->
-<script src="games.js"></script>
+<!-- 内容清单：新增项目 / 板块只改 catalog.js -->
+<script src="catalog.js"></script>
 <script>
 (function () {
-  const games = (window.GAMES || [])
+  const sections = window.SECTIONS || [];
+  const items = (window.ITEMS || [])
     .filter(g => g && g.id && g.title && !g.hidden)
     .sort((a, b) => (b.added || "").localeCompare(a.added || ""));
 
   const $ = id => document.getElementById(id);
-  const grid = $("grid"), tagsEl = $("tags"), search = $("search");
+  const main = $("sections"), tagsEl = $("tags"), search = $("search");
   let activeTag = "全部";
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g,
@@ -45,6 +43,8 @@
     return `hsl(${h} 55% 48%)`;
   };
 
+  const inSection = s => items.filter(g => g.section === s.id);
+
   function card(g) {
     const color = g.color || autoColor(g.id);
     const cover = g.cover
@@ -56,7 +56,7 @@
         <a class="card" href="${encodeURI(g.id)}/index.html" style="--c:${esc(color)}">
           <div class="cover">${cover}</div>
           <div class="body">
-            <h2>${esc(g.title)}${g.subtitle ? ` <small>${esc(g.subtitle)}</small>` : ""}</h2>
+            <h3>${esc(g.title)}${g.subtitle ? ` <small>${esc(g.subtitle)}</small>` : ""}</h3>
             ${g.desc ? `<p>${esc(g.desc)}</p>` : ""}
             <div class="meta">${tags}</div>
           </div>
@@ -64,8 +64,14 @@
       </li>`;
   }
 
+  function renderJump() {
+    $("jump").innerHTML = sections.map(s =>
+      `<a href="#sec-${esc(s.id)}">${esc(s.icon || "")} ${esc(s.title)} <b>${inSection(s).length}</b></a>`
+    ).join("");
+  }
+
   function renderTags() {
-    const all = ["全部", ...new Set(games.flatMap(g => g.tags || []))];
+    const all = ["全部", ...new Set(items.flatMap(g => g.tags || []))];
     tagsEl.innerHTML = all.map(t =>
       `<button type="button" class="${t === activeTag ? "on" : ""}" data-tag="${esc(t)}">${esc(t)}</button>`
     ).join("");
@@ -73,12 +79,27 @@
 
   function render() {
     const q = search.value.trim().toLowerCase();
-    const list = games.filter(g =>
+    const filtering = q || activeTag !== "全部";
+    const match = g =>
       (activeTag === "全部" || (g.tags || []).includes(activeTag)) &&
-      (!q || [g.title, g.subtitle, g.desc, g.id, ...(g.tags || [])].join(" ").toLowerCase().includes(q))
-    );
-    grid.innerHTML = list.map(card).join("");
-    $("empty").hidden = list.length > 0;
+      (!q || [g.title, g.subtitle, g.desc, g.id, ...(g.tags || [])].join(" ").toLowerCase().includes(q));
+
+    main.innerHTML = sections.map(s => {
+      const all = inSection(s);
+      const list = all.filter(match);
+      if (filtering && !list.length) return "";   // 筛选时隐藏没有结果的板块
+      const content = list.length
+        ? `<ul class="grid">${list.map(card).join("")}</ul>`
+        : `<p class="empty">敬请期待</p>`;
+      return `
+        <section class="section" id="sec-${esc(s.id)}">
+          <div class="section-head">
+            <h2>${esc(s.icon || "")} ${esc(s.title)}</h2>
+            ${s.desc ? `<span>${esc(s.desc)}</span>` : ""}
+          </div>
+          ${content}
+        </section>`;
+    }).join("") || `<p class="empty">没有找到匹配的内容</p>`;
   }
 
   tagsEl.addEventListener("click", e => {
@@ -89,9 +110,8 @@
   });
   search.addEventListener("input", render);
 
-  $("count").textContent = `共 ${games.length} 款游戏`;
   $("year").textContent = new Date().getFullYear();
-  renderTags(); render();
+  renderJump(); renderTags(); render();
 })();
 </script>
 </body>
