@@ -3,25 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stanton</title>
+<meta name="description" content="Stanton 的数字游乐场：数学、化学、游戏，把抽象的东西做成能玩的东西。">
+<meta name="theme-color" content="#04060f">
+<title>Stanton · 数字游乐场</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ======================= 页面骨架（一般不用改） ======================= -->
-<header class="hero">
-  <!-- 网站大标题，可以改成你喜欢的名字 -->
-  <h1>Stanton <span>游戏 · 教育</span></h1>
-  <nav id="jump" class="jump"></nav>          <!-- 板块跳转按钮，自动生成 -->
-  <div class="toolbar">
-    <input id="search" type="search" placeholder="搜索…" autocomplete="off">
-    <nav id="tags" class="tags"></nav>         <!-- 标签按钮，自动生成 -->
+<!-- 星尘粒子背景（由 app.js 在 Canvas 上绘制） -->
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="nebula" aria-hidden="true"></div>
+
+<!-- ======================= Hero：首屏 ======================= -->
+<header class="hero" id="top">
+  <div class="orbit" aria-hidden="true">
+    <i class="o1"><b></b></i>
+    <i class="o2"><b></b></i>
+    <i class="o3"><b></b></i>
+    <u></u>
   </div>
+
+  <p class="eyebrow"><span class="pulse"></span>STANTON · 数字游乐场</p>
+  <h1 class="hero-title">Stanton</h1>
+  <p class="hero-tagline">把 <span class="grad">数学 · 化学 · 游戏</span><br>做成看得见、玩得到的东西</p>
+  <p class="hero-sub" id="heroCount"></p>
+  <div class="hero-cta">
+    <a class="btn btn-primary" href="#projects">探索项目 <span>↓</span></a>
+    <a class="btn btn-ghost" href="#about">关于我</a>
+    <a class="btn btn-ghost" href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+
+  <a class="scroll-hint" href="#about" aria-label="向下滚动"><span></span></a>
 </header>
 
-<main id="sections"></main>                    <!-- 卡片会自动出现在这里 -->
 
-<footer>© <span id="year"></span> Stanton</footer>
+<!-- ======================= 粘性工具栏（自动生成） ======================= -->
+<div class="dock" id="dock">
+  <div class="dock-inner">
+    <nav id="jump" class="jump" aria-label="板块跳转"></nav>
+    <label class="search-wrap">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="搜索项目…（按 / 聚焦）" autocomplete="off" aria-label="搜索项目">
+    </label>
+    <nav id="tags" class="tags" aria-label="标签筛选"></nav>
+  </div>
+</div>
+
+
+<main id="projects">
+  <section class="stats" id="stats" aria-label="数据统计"></section>     <!-- 统计数字条，自动生成 -->
+  <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
+  <div id="sections"></div>                                              <!-- 项目卡片，自动出现在这里 -->
+  <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，来自 LOG + 自动汇总 -->
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <div>
+      <div class="foot-brand">Stanton</div>
+      <small>© <span id="year"></span> Stanton · 原生 HTML / CSS / JS 手搓，零外部依赖</small>
+    </div>
+    <nav class="foot-links" aria-label="页脚链接">
+      <a href="#top">回到顶部 ↑</a>
+      <a href="#about">关于我</a>
+      <a href="#log">更新日志</a>
+      <a href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </div>
+</footer>
+
+<a href="#top" class="to-top" id="toTop" aria-label="回到顶部">↑</a>
+
+<noscript><p style="text-align:center;padding:40px;color:#9099bd">这个页面需要开启 JavaScript 才能显示内容。</p></noscript>
 
 
 <!--
@@ -39,6 +92,8 @@
 ║   · 文字要放在英文双引号 " " 里面                                  ║
 ║   · 以 // 开头的行是注释，浏览器会忽略，删掉也没关系               ║
 ║   · 改完页面空白了？多半是少了逗号或引号，对照模板检查一下         ║
+║   · 下面的 个人介绍(PROFILE) 和 更新日志(LOG) 改起来更随意，       ║
+║     照着现有格式替换文字就行                                       ║
 ╚══════════════════════════════════════════════════════════════════╝
 -->
 <script>
@@ -51,6 +106,55 @@
 window.SECTIONS = [
   { id: "game", title: "游戏", icon: "🎮", desc: "动手玩一玩" },
   { id: "edu",  title: "教育", icon: "📚", desc: "边看边学" },
+];
+
+
+// ─────────────────────────── 个人介绍 ───────────────────────────
+// ✏️ 这是首屏下方“关于我”板块的内容，换成你自己的话就行。
+window.PROFILE = {
+  name: "Stanton",
+  monogram: "S",                                     // 圆形头像里的大字/字母
+  role: "初中生 · 把数学、化学和游戏做成看得见的东西",   // 一句话身份
+  status: "正在更新",                                 // 名字旁边绿色小徽章的文字
+  bio: [
+    "欢迎来到我的数字游乐场。我把学到的数学和化学做成交互式可视化，也写点小游戏——目标很简单：让抽象的东西变得能玩。",
+    "这里每个页面都是单个 HTML 文件，原生手写、零外部依赖，双击就能在浏览器里跑起来。",
+  ],
+  // 我在折腾的三件事（图标 + 标题 + 一句话说明）
+  fields: [
+    { icon: "∑", title: "数学可视化", desc: "线性代数、积分变换、微分方程，用图形讲清楚它们到底在干嘛。" },
+    { icon: "⚗", title: "化学互动",  desc: "杂化轨道、成键与合成反应，边拖边看边记。" },
+    { icon: "◆", title: "小游戏",    desc: "3D 策略、网页合成，玩着玩着就把知识过了一遍。" },
+  ],
+  // “正在折腾”列表，可以写 1~4 条
+  now: [
+    "给化学合成游戏补反应库",
+    "打磨杂化轨道 3D 可视化",
+    "研究 SVD 的几何直觉",
+  ],
+  // 外部链接（GitHub 等）
+  links: [
+    { label: "GitHub", href: "https://github.com/tonton-Ni" },
+  ],
+};
+
+
+// ─────────────────────────── 更新日志 ───────────────────────────
+// ✏️ 手写的更新日志。items 里填这次更新涉及的网站 id（会自动变成小标签）；
+//    没被这里提到的网站，会按 added 日期自动生成一条“上线 N 个新页面”。
+window.LOG = [
+  {
+    date: "2026-12-16",
+    title: "一口气上线 4 个新页面",
+    text: "化学键与杂化、化学合成游戏、拉普拉斯变换、奇异值分解。",
+    items: ["orbital-hybridization", "chem_game", "laplace-oscillator", "svd_three_act"],
+  },
+  {
+    date: "2026-12-15",
+    title: "站点开张，《兵临城下》上线",
+    text: "主页第一版 + 三维策略小游戏《兵临城下》。",
+    items: ["bing-lin-cheng-xia"],
+  },
 ];
 
 
@@ -75,7 +179,7 @@ window.ITEMS = [
     title: "化学键与杂化",             // 必填：卡片上显示的名字
     subtitle: "orbital-hybridization",                 // 选填：名字旁边的小字，比如英文名
     desc: "通过三维可视化有机化学的杂化与成键。",            // 选填：卡片上的简介
-    tags: ["有机化学", "杂化","可视化"],      // 选填：标签，不要就写 []
+    tags: ["有机化学", "杂化", "可视化"],      // 选填：标签，不要就写 []
     icon: "杂化",                    // 选填：封面大字或 emoji，比如 "🧪"；不填就用名字第一个字
     color: "#2f72ab",             // 选填：封面颜色；不填会自动配色
     added: "2026-12-16",          // 选填：添加日期
@@ -145,7 +249,7 @@ window.ITEMS = [
 <!-- ======================= ✏️ 添加网站：到这里结束 ======================= -->
 
 
-<!-- 负责把上面的内容画成卡片，不用改 -->
+<!-- 负责把上面的内容画成页面（星尘背景、卡片、统计、关于、日志），平时不用改 -->
 <script src="app.js"></script>
 </body>
 </html>
