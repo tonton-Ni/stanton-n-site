@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用拉普拉斯解受迫振动</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #f6f6f4; color: #1c1c1a; padding: 24px 24px 40px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 19px; font-weight: 500; }
+  .sub { font-size: 12.5px; color: #6e6e68; margin-top: 3px; }
+
+  .card {
+    background: #fff; border: 1px solid #e4e4df; border-radius: 12px;
+    padding: 15px 18px 13px;
+  }
+  .card h2 {
+    font-size: 12px; font-weight: 500; color: #6e6e68; letter-spacing: .7px;
+    margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline;
+  }
+  .card h2 span { font-weight: 400; font-size: 11.5px; color: #a3a39c; letter-spacing: 0; }
+
+  .math { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 16px; letter-spacing: .3px; }
+  .num {
+    font-family: "SF Mono", Consolas, monospace; font-size: 13.5px;
+    color: #534AB7; background: #EEEDFE; border-radius: 4px;
+    padding: 0 5px; font-variant-numeric: tabular-nums;
+  }
+  .num.o { color: #854F0B; background: #FAEEDA; }
+  .num.t { color: #0F6E56; background: #E1F5EE; }
+
+  header { margin-bottom: 16px; }
+  .eqbar {
+    margin-top: 13px; background: #fff; border: 1px solid #e4e4df;
+    border-radius: 12px; padding: 15px 20px;
+  }
+  .eqline { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .cond { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 13.5px; color: #6e6e68; margin-top: 7px; }
+
+  .layout { display: grid; grid-template-columns: 1fr 476px; gap: 16px; align-items: start; }
+  @media (max-width: 1060px) { .layout { grid-template-columns: 1fr; } }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+
+  canvas { display: block; width: 100%; }
+
+  .panel { display: flex; flex-direction: column; gap: 12px; }
+  .ctrl label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; color: #4a4a45; margin-bottom: 3px; }
+  .ctrl label b { font-family: "SF Mono", Consolas, monospace; font-weight: 400; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 3px; border-radius: 2px; background: #e4e4df; outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: #534AB7; border: 2px solid #fff; box-shadow: 0 0 0 1px #534AB7; cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: #534AB7; border: 2px solid #fff; cursor: pointer; }
+
+  .steps { display: flex; flex-direction: column; gap: 14px; }
+  .step { border-left: 2px solid #EEEDFE; padding-left: 12px; }
+  .step .lbl { font-size: 11px; color: #9a9a94; letter-spacing: .5px; margin-bottom: 3px; }
+  .step .ln { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 15px; line-height: 1.85; }
+  .step .note { font-size: 11.5px; color: #7a7a74; margin-top: 4px; line-height: 1.5; }
+
+  .derived { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; border-top: 1px solid #eeece7; padding-top: 11px; }
+  .derived div { font-size: 11.5px; color: #7a7a74; }
+  .derived div b { display: block; font-family: "SF Mono", Consolas, monospace; font-weight: 400; font-size: 13.5px; color: #1c1c1a; font-variant-numeric: tabular-nums; }
+  .tag { grid-column: 1 / -1; font-size: 11.5px; padding: 6px 10px; border-radius: 7px; text-align: center; color: #0F6E56; background: #E1F5EE; }
+  .tag.warn { color: #993C1D; background: #FAECE7; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: #6e6e68; margin-top: 8px; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top-width: 2px; border-top-style: solid; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>用拉普拉斯变换解受迫振动</h1>
+    <div class="sub">左侧是 s 平面上的极点分布与解析解曲线，右侧是逐步推导，数值随参数实时更新。</div>
+    <div class="eqbar">
+      <div class="eqline">
+        <span class="num" id="em">2.00</span><span>x″ +</span>
+        <span class="num" id="ec">0.50</span><span>x′ +</span>
+        <span class="num" id="ek">12.00</span><span>x =</span>
+        <span class="num o" id="ef">8.00</span><span>sin(</span>
+        <span class="num o" id="ew">3.00</span><span>t)</span>
+      </div>
+      <div class="cond">x(0) = 0（原长）&nbsp;&nbsp;·&nbsp;&nbsp;x′(0) = 0（静止）&nbsp;&nbsp;→&nbsp;&nbsp;所有初值项在变换后消失</div>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <div class="stack">
+      <div class="card">
+        <h2>s 平面上的极点 <span>共轭极点始终落在半径 ω₀ 的圆上</span></h2>
+        <canvas id="splane" style="height:330px"></canvas>
+        <div class="legend">
+          <span><i style="border-color:#534AB7"></i>系统极点（瞬态）</span>
+          <span><i style="border-color:#BA7517"></i>外力极点（稳态）</span>
+          <span><i style="border-color:#CECBF6;border-top-style:dashed"></i>无阻尼圆 ω₀</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>x(t) 的分解 <span id="curveRange">总解 = 瞬态 + 稳态</span></h2>
+        <canvas id="curve" style="height:276px"></canvas>
+        <div class="legend">
+          <span><i style="border-color:#534AB7"></i>x(t) 总解</span>
+          <span><i style="border-color:#1D9E75;border-top-style:dashed"></i>瞬态项</span>
+          <span><i style="border-color:#BA7517;border-top-style:dashed"></i>稳态项</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card panel">
+      <h2>参数</h2>
+      <div class="ctrl"><label>质量 m <b><span id="lm">2.00</span> kg</b></label>
+        <input type="range" id="sm" min="0.2" max="4" step="0.05" value="2"></div>
+      <div class="ctrl"><label>劲度系数 k <b><span id="lk">12.00</span> N/m</b></label>
+        <input type="range" id="sk" min="1" max="50" step="0.5" value="12"></div>
+      <div class="ctrl"><label>阻尼 c <b><span id="lc">0.50</span> N·s/m</b></label>
+        <input type="range" id="sc" min="0" max="12" step="0.05" value="0.5"></div>
+      <div class="ctrl"><label>驱动力幅值 F₀ <b><span id="lf">8.00</span> N</b></label>
+        <input type="range" id="sf" min="0" max="30" step="0.5" value="8"></div>
+      <div class="ctrl"><label>驱动角频率 ω <b><span id="lw">3.00</span> rad/s</b></label>
+        <input type="range" id="sw" min="0" max="10" step="0.05" value="3"></div>
+
+      <div class="derived">
+        <div>固有频率 ω₀ <b id="d_w0">—</b></div>
+        <div>阻尼比 ζ <b id="d_zeta">—</b></div>
+        <div>衰减时间 1/(ζω₀) <b id="d_tau">—</b></div>
+        <div>稳态振幅 A₀ <b id="d_amp">—</b></div>
+        <div class="tag" id="d_tag">—</div>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="lbl">① 取变换</div>
+          <div class="ln">(m s² + c s + k) X = <span class="num o" id="s_num">24.00</span> / (s² + <span class="num o" id="s_w2">9.00</span>)</div>
+          <div class="note">初值全零，三个初值项消失，微分方程退化成代数式。</div>
+        </div>
+        <div class="step">
+          <div class="lbl">② 解出 X(s)</div>
+          <div class="ln">X(s) = <span class="num o" id="s_fw">24.00</span> / [ (<span class="num" id="s_den">2.00 s² + 0.50 s + 12.00</span>) (s² + <span class="num o" id="s_w2b">9.00</span>) ]</div>
+          <div class="note">分母是两个因子的乘积：系统的特征多项式，和外力 sin ωt 的像。</div>
+        </div>
+        <div class="step">
+          <div class="lbl">③ 极点</div>
+          <div class="ln">系统：s = <span class="num" id="s_pole">−0.125 ± 2.449 i</span><br>外力：s = <span class="num o" id="s_dpile">± 3.000 i</span></div>
+          <div class="note" id="s_polenote">两组极点对应解的两部分。</div>
+        </div>
+        <div class="step">
+          <div class="lbl">④ 留数给出系数</div>
+          <div class="ln">A₀ = <span class="num t" id="s_A">—</span> &nbsp; φ = <span class="num t" id="s_phi">—</span><br>C₁ = <span class="num" id="s_c1">—</span> &nbsp; C₂ = <span class="num" id="s_c2">—</span></div>
+        </div>
+        <div class="step">
+          <div class="lbl">⑤ 逆变换</div>
+          <div class="ln" id="s_final" style="font-size:14px">—</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  const P = { m: 2, k: 12, c: 0.5, F0: 8, w: 3 };
+  let S = null;
+
+  function compute() {
+    const w0 = Math.sqrt(P.k / P.m);
+    const zeta = P.c / (2 * Math.sqrt(P.k * P.m));
+    const A0 = P.F0 / Math.sqrt(Math.pow(P.k - P.m * P.w * P.w, 2) + Math.pow(P.c * P.w, 2));
+    const phi = Math.atan2(P.c * P.w, P.k - P.m * P.w * P.w);
+
+    const r = { w0, zeta, A0, phi, type: '', roots: [], C1: 0, C2: 0, wd: 0 };
+
+    if (zeta < 1 - 1e-9) {
+      r.type = 'under';
+      r.wd = w0 * Math.sqrt(1 - zeta * zeta);
+      r.roots = [{ re: -zeta * w0, im: r.wd }, { re: -zeta * w0, im: -r.wd }];
+      r.C1 = A0 * Math.sin(phi);
+      r.C2 = (zeta * w0 * r.C1 - A0 * P.w * Math.cos(phi)) / r.wd;
+    } else if (zeta > 1 + 1e-9) {
+      r.type = 'over';
+      const d = w0 * Math.sqrt(zeta * zeta - 1);
+      const r1 = -zeta * w0 + d, r2 = -zeta * w0 - d;
+      r.roots = [{ re: r1, im: 0 }, { re: r2, im: 0 }];
+      const Sc = A0 * Math.sin(phi);
+      r.C1 = (-A0 * P.w * Math.cos(phi) - r2 * Sc) / (r1 - r2);
+      r.C2 = Sc - r.C1;
+      r.wd = 0;
+    } else {
+      r.type = 'crit';
+      r.roots = [{ re: -w0, im: 0 }];
+      r.C1 = A0 * Math.sin(phi);
+      r.C2 = w0 * r.C1 - A0 * P.w * Math.cos(phi);
+    }
+    return r;
+  }
+
+  function xh(t) {
+    const r = S;
+    if (r.type === 'under') {
+      return Math.exp(-r.zeta * r.w0 * t) * (r.C1 * Math.cos(r.wd * t) + r.C2 * Math.sin(r.wd * t));
+    } else if (r.type === 'over') {
+      return r.C1 * Math.exp(r.roots[0].re * t) + r.C2 * Math.exp(r.roots[1].re * t);
+    } else {
+      return (r.C1 + r.C2 * t) * Math.exp(-r.w0 * t);
+    }
+  }
+  function xp(t) { return S.A0 * Math.sin(P.w * t - S.phi); }
+
+  function fmt(v, d) { d = d === undefined ? 3 : d; return (Math.abs(v) < 5e-4 ? 0 : v).toFixed(d); }
+  function sgn2(re, im, d) {
+    d = d === undefined ? 3 : d;
+    const s = im < 0 ? ' − ' : ' + ';
+    return fmt(re, d) + s + fmt(Math.abs(im), d) + ' i';
+  }
+
+  // ---------- canvas ----------
+  function fit(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(10, rect.width), h = rect.height;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+  const C = { ink: '#1c1c1a', dim: '#a3a39c', grid: '#eeece7', axis: '#cfccc2',
+              accent: '#534AB7', accentL: '#CECBF6', teal: '#1D9E75', amber: '#BA7517' };
+
+  const cs = document.getElementById('splane');
+  const cc = document.getElementById('curve');
+
+  // ---------- s 平面 ----------
+  function drawSPlane() {
+    const { ctx, w, h } = fit(cs);
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = 18, padR = 18, padT = 14, padB = 26;
+    const gw = w - padL - padR, gh = h - padT - padB;
+
+    const span = Math.max(S.w0, P.w, 0.6) * 1.18;
+    const scale = Math.min(gw / (span * 1.55), gh / (span * 2));
+    const ox = padL + span * scale;
+    const oy = padT + gh / 2;
+    const X = s => ox + s * scale;
+    const Y = s => oy - s * scale;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT, gw, gh);
+    ctx.clip();
+
+    // 稳定区
+    ctx.fillStyle = '#faf9f6';
+    ctx.fillRect(X(-span * 1.2), padT, span * scale, gh);
+
+    // 无阻尼圆
+    ctx.strokeStyle = C.accentL;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(ox, oy, S.w0 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 坐标轴
+    ctx.strokeStyle = C.axis;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ox, padT); ctx.lineTo(ox, padT + gh);
+    ctx.moveTo(padL, oy); ctx.lineTo(padL + gw, oy);
+    ctx.stroke();
+
+    ctx.fillStyle = C.dim;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('σ', ox - 6, oy - 6);
+    ctx.textAlign = 'left';
+    ctx.fillText('iω', ox + 6, padT + 12);
+    ctx.textAlign = 'center';
+    ctx.fillText('稳定区', X(-span * 0.6), oy + 52);
+
+    // 阻尼角
+    if (S.type !== 'over' && S.roots[0].im > 0) {
+      const ang = Math.atan2(S.roots[0].im, -S.roots[0].re);
+      ctx.strokeStyle = '#d8d5cc';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(ox, oy, Math.min(70, S.w0 * scale * 0.55), Math.PI, Math.PI - ang, true);
+      ctx.stroke();
+    }
+
+    // 外力极点
+    const dp = [[0, P.w], [0, -P.w]];
+    dp.forEach(function (p) {
+      const px = X(p[0]), py = Y(p[1]);
+      ctx.fillStyle = C.amber;
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+    // 系统极点
+    S.roots.forEach(function (p) {
+      const px = X(p.re), py = Y(p.im);
+      ctx.fillStyle = C.accent;
+      ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+
+    // 标注
+    ctx.fillStyle = C.amber;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('±iω', X(0) + 9, Y(P.w) - 3);
+    ctx.textAlign = 'right';
+    ctx.fillText('±iω₀', X(0) - 7, Y(S.w0) - 3);
+
+    ctx.restore();
+  }
+
+  // ---------- 曲线 ----------
+  const CPAD = { l: 46, r: 14, t: 12, b: 22 };
+  const view = { t0: null, t1: null, ymax: null, auto: true, autoY: 0.1 };
+
+  function defaultRange() {
+    const per = 2 * Math.PI / (S.wd > 0 ? S.wd : S.w0);
+    const T = Math.min(48, Math.max(6, 6 * per));
+    return [0, T];
+  }
+  function fmtAxis(v) {
+    const a = Math.abs(v);
+    if (a >= 10) return v.toFixed(1);
+    if (a >= 1) return v.toFixed(2);
+    if (a >= 0.01) return v.toFixed(3);
+    return v.toExponential(0);
+  }
+  function fmtTime(v) {
+    const a = Math.abs(v);
+    if (a >= 1000) return v.toFixed(0);
+    if (a >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function drawCurve() {
+    const { ctx, w, h } = fit(cc);
+    ctx.clearRect(0, 0, w, h);
+
+    if (view.auto) {
+      const rg = defaultRange();
+      view.t0 = rg[0]; view.t1 = rg[1];
+    }
+    const t0 = view.t0, t1 = view.t1;
+    const padL = CPAD.l, padR = CPAD.r, padT = CPAD.t, padB = CPAD.b;
+    const gw = w - padL - padR, gh = h - padT - padB;
+    const N = 1000;
+
+    let amax = 0;
+    for (let i = 0; i <= N; i++) {
+      const t = t0 + (t1 - t0) * i / N;
+      const a = Math.abs(xh(t) + xp(t));
+      if (a > amax) amax = a;
+    }
+    view.autoY = Math.max(amax * 1.15, 1e-3);
+    amax = (view.ymax === null) ? view.autoY : view.ymax;
+
+    const X = t => padL + (t - t0) / (t1 - t0) * gw;
+    const Y = v => padT + gh / 2 - v / amax * (gh / 2);
+
+    ctx.strokeStyle = C.grid;
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const yy = padT + gh * i / 4;
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+    }
+    ctx.strokeStyle = '#d8d5cc';
+    ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(w - padR, Y(0)); ctx.stroke();
+
+    // t = 0 的起点标记
+    if (t0 < 1e-9) {
+      const xz = X(0);
+      ctx.strokeStyle = '#e0ddd4';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(xz, padT); ctx.lineTo(xz, padT + gh); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = C.accent;
+      ctx.beginPath(); ctx.arc(xz, Y(0), 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = C.dim;
+      ctx.font = '10.5px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('t = 0 · x = 0', xz + 7, padT + 11);
+    }
+
+    let ypow = 0;
+    if (amax > 0 && amax < 0.01) ypow = Math.floor(Math.log10(amax));
+    const ydiv = Math.pow(10, ypow);
+    const yfmt = v => {
+      const q = (Math.abs(v) < 1e-12 ? 0 : v / ydiv).toFixed(2);
+      return q === '-0.00' ? '0.00' : q;
+    };
+
+    ctx.fillStyle = C.dim;
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(yfmt(amax), padL - 6, padT + 8);
+    ctx.fillText('0', padL - 6, Y(0) + 3.5);
+    ctx.fillText(yfmt(-amax), padL - 6, padT + gh - 1);
+    ctx.textAlign = 'center';
+    ctx.fillText(fmtTime(t0) + ' s', padL, h - 5);
+    ctx.fillText(fmtTime(t1) + ' s', w - padR, h - 5);
+    if (ypow !== 0) {
+      ctx.textAlign = 'right';
+      ctx.fillText('×1e' + ypow, w - padR, padT + 11);
+    }
+
+    function line(fn, color, dash, lw) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw || 1.6;
+      ctx.setLineDash(dash || []);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const t = t0 + (t1 - t0) * i / N;
+        const yy = Y(fn(t));
+        if (i === 0) ctx.moveTo(X(t), yy); else ctx.lineTo(X(t), yy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    line(t => xp(t), C.amber, [4, 4], 1.4);
+    line(t => xh(t), C.teal, [4, 4], 1.4);
+    line(t => xh(t) + xp(t), C.accent, [], 1.9);
+
+    const cr = document.getElementById('curveRange');
+    if (cr) cr.textContent = fmtTime(t0) + ' – ' + fmtTime(t1) + ' s　·　滚轮缩放 · 拖动平移 · 双击复位';
+  }
+
+  // ---------- 视图交互 ----------
+  cc.style.cursor = 'grab';
+
+  cc.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    const rect = cc.getBoundingClientRect();
+    const gw = rect.width - CPAD.l - CPAD.r;
+    const mx = Math.min(1, Math.max(0, (e.clientX - rect.left - CPAD.l) / gw));
+    const f = e.deltaY > 0 ? 1.22 : 1 / 1.22;
+
+    if (e.shiftKey) {
+      const cur = (view.ymax === null) ? view.autoY : view.ymax;
+      view.ymax = Math.max(1e-5, cur * f);
+    } else {
+      const t0 = view.t0, t1 = view.t1;
+      const span = t1 - t0;
+      const anchor = t0 + mx * span;
+      let nt0 = anchor + (t0 - anchor) * f;
+      let nt1 = anchor + (t1 - anchor) * f;
+      if (nt1 - nt0 < 0.005) { nt0 = anchor - 0.0025; nt1 = anchor + 0.0025; }
+      if (nt1 - nt0 > 40000) { nt1 = nt0 + 40000; }
+      view.t0 = nt0; view.t1 = nt1;
+      if (view.t0 < 0) { const sp = view.t1 - view.t0; view.t0 = 0; view.t1 = sp; }
+      view.auto = false;
+    }
+    drawCurve();
+  }, { passive: false });
+
+  let dragging = false, lastPX = 0;
+
+  cc.addEventListener('pointerdown', function (e) {
+    dragging = true; lastPX = e.clientX;
+    cc.style.cursor = 'grabbing';
+    if (cc.setPointerCapture) cc.setPointerCapture(e.pointerId);
+  });
+  cc.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    const rect = cc.getBoundingClientRect();
+    const gw = rect.width - CPAD.l - CPAD.r;
+    const dt = -(e.clientX - lastPX) / gw * (view.t1 - view.t0);
+    view.t0 += dt; view.t1 += dt;
+    if (view.t0 < 0) { const sp = view.t1 - view.t0; view.t0 = 0; view.t1 = sp; }
+    lastPX = e.clientX;
+    view.auto = false;
+    drawCurve();
+  });
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    cc.style.cursor = 'grab';
+  }
+  cc.addEventListener('pointerup', endDrag);
+  cc.addEventListener('pointercancel', endDrag);
+  cc.addEventListener('pointerleave', endDrag);
+  cc.addEventListener('dblclick', function () {
+    view.t0 = null; view.t1 = null; view.ymax = null; view.auto = true;
+    drawCurve();
+  });
+
+
+  // ---------- 文本 ----------
+  const ids = ['em','ec','ek','ef','ew','lm','lk','lc','lf','lw',
+               'd_w0','d_zeta','d_tau','d_amp','d_tag',
+               's_num','s_w2','s_fw','s_den','s_w2b','s_pole','s_dpile','s_A','s_phi','s_c1','s_c2','s_final','s_polenote'];
+  const E = {};
+  ids.forEach(function (k) { E[k] = document.getElementById(k); });
+
+  function updateText() {
+    E.em.textContent = P.m.toFixed(2);
+    E.ec.textContent = P.c.toFixed(2);
+    E.ek.textContent = P.k.toFixed(2);
+    E.ef.textContent = P.F0.toFixed(2);
+    E.ew.textContent = P.w.toFixed(2);
+    E.lm.textContent = P.m.toFixed(2);
+    E.lk.textContent = P.k.toFixed(2);
+    E.lc.textContent = P.c.toFixed(2);
+    E.lf.textContent = P.F0.toFixed(2);
+    E.lw.textContent = P.w.toFixed(2);
+
+    E.d_w0.textContent = S.w0.toFixed(3);
+    E.d_zeta.textContent = S.zeta.toFixed(3);
+    E.d_tau.textContent = S.zeta > 1e-6 ? (1 / (S.zeta * S.w0)).toFixed(2) + ' s' : '∞';
+    E.d_amp.textContent = S.A0.toFixed(3) + ' m';
+
+    const wr2 = P.k / P.m - (P.c * P.c) / (2 * P.m * P.m);
+    let tag = '';
+    if (S.type === 'under') tag = '欠阻尼 · 共轭极点';
+    else if (S.type === 'over') tag = '过阻尼 · 两个实极点';
+    else tag = '临界阻尼 · 重极点';
+    let warn = false;
+    if (wr2 > 0) {
+      const wr = Math.sqrt(wr2);
+      if (Math.abs(P.w - wr) / wr < 0.05 && P.F0 > 0.1) { tag = '接近共振 · 振幅被放大'; warn = true; }
+    }
+    E.d_tag.textContent = tag;
+    E.d_tag.className = warn ? 'tag warn' : 'tag';
+
+    E.s_num.textContent = (P.F0 * P.w).toFixed(2);
+    E.s_w2.textContent = (P.w * P.w).toFixed(2);
+    E.s_w2b.textContent = (P.w * P.w).toFixed(2);
+    E.s_fw.textContent = (P.F0 * P.w).toFixed(2);
+    E.s_den.textContent = P.m.toFixed(2) + ' s² + ' + P.c.toFixed(2) + ' s + ' + P.k.toFixed(2);
+
+    if (S.type === 'over') {
+      E.s_pole.textContent = fmt(S.roots[0].re) + ' ,  ' + fmt(S.roots[1].re);
+      E.s_polenote.textContent = '两个实极点，都在负半轴，解里是两条纯衰减指数，没有振荡。';
+    } else if (S.type === 'crit') {
+      E.s_pole.textContent = fmt(S.roots[0].re) + '  （二重）';
+      E.s_polenote.textContent = '重极点，逆变换多出一个 t 因子，这是临界阻尼的特征。';
+    } else {
+      E.s_pole.textContent = sgn2(S.roots[0].re, S.roots[0].im);
+      E.s_polenote.textContent = '复数极点给出 e^(−ζω₀t) 包着的振荡；实部越小，这条曲线死得越快。';
+    }
+    E.s_dpile.textContent = '± ' + P.w.toFixed(3) + ' i';
+
+    E.s_A.textContent = S.A0.toFixed(3);
+    E.s_phi.textContent = S.phi.toFixed(3);
+    E.s_c1.textContent = fmt(S.C1);
+    E.s_c2.textContent = fmt(S.C2);
+
+    let fl = '';
+    if (S.type === 'under') {
+      fl = 'x(t) = e^(−' + (S.zeta * S.w0).toFixed(3) + 't) [ ' + fmt(S.C1) + ' cos(' + S.wd.toFixed(3) + 't) + ' +
+           fmt(S.C2) + ' sin(' + S.wd.toFixed(3) + 't) ]<br>&nbsp;&nbsp;&nbsp;&nbsp;+ ' + S.A0.toFixed(3) +
+           ' sin(' + P.w.toFixed(2) + 't − ' + S.phi.toFixed(3) + ')';
+    } else if (S.type === 'over') {
+      fl = 'x(t) = ' + fmt(S.C1) + ' e^(' + fmt(S.roots[0].re) + 't) + ' + fmt(S.C2) + ' e^(' +
+           fmt(S.roots[1].re) + 't)<br>&nbsp;&nbsp;&nbsp;&nbsp;+ ' + S.A0.toFixed(3) +
+           ' sin(' + P.w.toFixed(2) + 't − ' + S.phi.toFixed(3) + ')';
+    } else {
+      fl = 'x(t) = ( ' + fmt(S.C1) + ' + ' + fmt(S.C2) + ' t ) e^(−' + S.w0.toFixed(3) + 't)<br>&nbsp;&nbsp;&nbsp;&nbsp;+ ' +
+           S.A0.toFixed(3) + ' sin(' + P.w.toFixed(2) + 't − ' + S.phi.toFixed(3) + ')';
+    }
+    E.s_final.innerHTML = fl;
+  }
+
+  function redraw() {
+    S = compute();
+    updateText();
+    drawSPlane();
+    drawCurve();
+  }
+
+  ['sm','sk','sc','sf','sw'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function (e) {
+      const key = { sm: 'm', sk: 'k', sc: 'c', sf: 'F0', sw: 'w' }[id];
+      P[key] = parseFloat(e.target.value);
+      redraw();
+    });
+  });
+
+  window.addEventListener('resize', function () {
+    drawSPlane();
+    drawCurve();
+  });
+
+  redraw();
+})();
+</script>
+</body>
+</html>

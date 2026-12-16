@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>化学合成游戏 · 网页版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #12161b;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  #stage {
+    position: relative;
+    background: #f7f9fb;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, .45);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  #game { display: block; width: 100%; height: 100%; }
+  #rotateHint {
+    display: none; position: fixed; left: 0; right: 0; bottom: 14px;
+    text-align: center; color: #8a94a3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px; letter-spacing: 1px; pointer-events: none;
+  }
+  @media (orientation: portrait) and (max-width: 720px) {
+    #rotateHint { display: block; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game"></canvas></div>
+<div id="rotateHint">↻ 请横屏游玩</div>
+
+<script>
+/* ============ 迷你 CommonJS：让 require/module.exports 在浏览器里能用 ============ */
+var __cache = {};
+function __require(name) {
+  var key = String(name).replace(/^\.\//, '').replace(/\.js$/, '');
+  if (!(key in __cache)) throw new Error('模块未找到: ' + name);
+  return __cache[key];
+}
+function __define(key, fn) {
+  var module = { exports: {} };
+  fn(module, __require);
+  __cache[key] = module.exports;
+}
+</script>
+
+<script>
+/* ============ wx.* 接口垫片：把小游戏的微信 API 映射到浏览器 ============ */
+var wx = (function () {
+  // ---- 舞台尺寸（横屏）----
+  // 逻辑分辨率固定为 960x540（16:9 横屏），再用 CSS 等比缩放到窗口里：
+  // 窗口再宽再窄都不会把画面压扁；缩放系数同时喂给像素比，保证放大后依然清晰。
+  var W = 960, H = 540;
+  var stage = document.getElementById('stage');
+  var fitScale = 1;
+  function fit() {
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var margin = vw > 720 ? 32 : 0;         // 电脑上四周留点空隙，别贴边
+    var s = Math.min((vw - margin) / W, (vh - margin) / H);
+    fitScale = Math.max(0.1, s);
+    stage.style.width = Math.round(W * fitScale) + 'px';
+    stage.style.height = Math.round(H * fitScale) + 'px';
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', fit);
+
+  var canvasEl = null;
+  var handlers = { start: [], move: [], end: [] };
+
+  function mkTouch(x, y) {
+    return { identifier: 1, x: x, y: y, clientX: x, clientY: y, pageX: x, pageY: y };
+  }
+
+  // 关键：鼠标/手指的 clientX 是"视口坐标"，而游戏画面在桌面上是居中显示的，
+  // 画布左上角不在 (0,0)。必须换算成画布内部坐标，否则点击整体偏移。
+  function localPoint(e) {
+    var r = canvasEl.getBoundingClientRect();
+    var x = e.clientX - r.left;
+    var y = e.clientY - r.top;
+    if (r.width) x *= W / r.width;      // 画布被 CSS 缩放过也不怕
+    if (r.height) y *= H / r.height;
+    return mkTouch(x, y);
+  }
+
+  function fire(kind, payload) {
+    var list = handlers[kind];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](payload); } catch (err) { console.error(err); }
+    }
+  }
+
+  function attach(c) {
+    // touch-action:none 让浏览器把触摸手势交给我们（否则会被滚动/缩放吞掉）
+    c.style.touchAction = 'none';
+    var pressing = false;
+
+    c.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      pressing = true;
+      try { c.setPointerCapture(e.pointerId); } catch (_) {}
+      var t = localPoint(e);
+      fire('start', { touches: [t], changedTouches: [t] });
+    });
+
+    c.addEventListener('pointermove', function (e) {
+      if (!pressing) return;           // 鼠标没按下时的移动不算拖拽（与手机一致）
+      var t = localPoint(e);
+      fire('move', { touches: [t], changedTouches: [t] });
+    });
+
+    function release(e) {
+      if (!pressing) return;
+      pressing = false;
+      var t = localPoint(e);
+      fire('end', { touches: [], changedTouches: [t] });
+    }
+    c.addEventListener('pointerup', release);
+    c.addEventListener('pointercancel', release);
+  }
+
+  return {
+    getSystemInfoSync: function () {
+      return {
+        windowWidth: W,
+        windowHeight: H,
+        pixelRatio: Math.min((window.devicePixelRatio || 1) * fitScale, 3),
+        statusBarHeight: 0,
+        // 网页里没有刘海/状态栏，安全区就是整块画布
+        safeArea: { top: 0, bottom: H, left: 0, right: W, width: W, height: H }
+      };
+    },
+    createCanvas: function () {
+      if (canvasEl) return canvasEl;
+      canvasEl = document.getElementById('game');
+      canvasEl.style.width = '100%';
+      canvasEl.style.height = '100%';
+      canvasEl.style.display = 'block';
+      attach(canvasEl);
+      return canvasEl;
+    },
+    onTouchStart: function (fn) { handlers.start.push(fn); },
+    onTouchMove: function (fn) { handlers.move.push(fn); },
+    onTouchEnd: function (fn) { handlers.end.push(fn); }
+  };
+})();
+</script>
+
+<script>
+__define('reactions', function (module, require) {
+// 自动从 chem_game.py 导出，请勿手改
+module.exports = [{"rform":["CaCO3"],"rcoef":[1],"pform":["CaO","CO2"],"pcoef":[1,1],"pstate":["s",""],"need":"加热","desc":"石灰石分解","aq":false},{"rform":["MgCO3"],"rcoef":[1],"pform":["MgO","CO2"],"pcoef":[1,1],"pstate":["s",""],"need":"加热","desc":"菱镁矿分解","aq":false},{"rform":["BaCO3"],"rcoef":[1],"pform":["BaO","CO2"],"pcoef":[1,1],"pstate":["s",""],"need":"加热","desc":"毒重石分解","aq":false},{"rform":["Ag2O"],"rcoef":[2],"pform":["Ag","O2"],"pcoef":[4,1],"pstate":["s",""],"need":"加热","desc":"氧化银分解","aq":false},{"rform":["ZnS","O2"],"rcoef":[2,3],"pform":["ZnO","SO2"],"pcoef":[2,2],"pstate":["s",""],"need":"高温","desc":"闪锌矿焙烧","aq":false},{"rform":["Cu2S","O2"],"rcoef":[1,1],"pform":["Cu","SO2"],"pcoef":[2,1],"pstate":["s",""],"need":"高温","desc":"火法炼铜","aq":false},{"rform":["H2O"],"rcoef":[2],"pform":["H2","O2"],"pcoef":[2,1],"pstate":["",""],"need":"电解","desc":"电解水","aq":false},{"rform":["NaCl"],"rcoef":[2],"pform":["Na","Cl2"],"pcoef":[2,1],"pstate":["",""],"need":"电解","desc":"电解熔融食盐","aq":false},{"rform":["KCl"],"rcoef":[2],"pform":["K","Cl2"],"pcoef":[2,1],"pstate":["",""],"need":"电解","desc":"电解熔融氯化钾","aq":false},{"rform":["NaCl","H2O"],"rcoef":[2,2],"pform":["NaOH","H2","Cl2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"电解","desc":"氯碱工业","aq":false},{"rform":["KCl","H2O"],"rcoef":[2,2],"pform":["KOH","H2","Cl2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"电解","desc":"电解氯化钾溶液","aq":false},{"rform":["MgCl2"],"rcoef":[2],"pform":["Mg","Cl2"],"pcoef":[2,2],"pstate":["",""],"need":"电解","desc":"电解熔融氯化镁","aq":false},{"rform":["CaCl2"],"rcoef":[2],"pform":["Ca","Cl2"],"pcoef":[2,2],"pstate":["",""],"need":"电解","desc":"电解熔融氯化钙","aq":false},{"rform":["BaCl2"],"rcoef":[2],"pform":["Ba","Cl2"],"pcoef":[2,2],"pstate":["",""],"need":"电解","desc":"电解熔融氯化钡","aq":false},{"rform":["Al2O3"],"rcoef":[2],"pform":["Al","O2"],"pcoef":[4,3],"pstate":["",""],"need":"电解","desc":"电解熔融氧化铝","aq":false},{"rform":["NaNO3","H2SO4"],"rcoef":[1,1],"pform":["NaHSO4","HNO3"],"pcoef":[1,1],"pstate":["aq","aq"],"need":"加热","desc":"高沸点酸制低沸点酸","aq":false},{"rform":["SO2","O2"],"rcoef":[2,1],"pform":["SO3"],"pcoef":[2],"pstate":[""],"need":"高温","desc":"二氧化硫氧化","aq":false},{"rform":["SO3","H2O"],"rcoef":[1,1],"pform":["H2SO4"],"pcoef":[1],"pstate":["aq"],"need":"无","desc":"三氧化硫溶于水","aq":false},{"rform":["H2","Cl2"],"rcoef":[1,1],"pform":["HCl"],"pcoef":[2],"pstate":[""],"need":"加热","desc":"氢气氯气化合","aq":false},{"rform":["NH4Cl","Ca(OH)2"],"rcoef":[1,1],"pform":["CaCl2","NH3","H2O"],"pcoef":[1,2,2],"pstate":["aq","",""],"need":"加热","desc":"实验室制氨","aq":false},{"rform":["NH3","HCl"],"rcoef":[1,1],"pform":["NH4Cl"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氨气盐酸化合","aq":false},{"rform":["NH3","H2SO4"],"rcoef":[2,1],"pform":["(NH4)2SO4"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氨与硫酸制硫酸铵","aq":false},{"rform":["NH3","HNO3"],"rcoef":[1,1],"pform":["NH4NO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氨与硝酸制硝酸铵","aq":false},{"rform":["NH3","CO2"],"rcoef":[2,1],"pform":["(NH4)2CO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氨与二氧化碳制碳酸铵","aq":false},{"rform":["NH3","SO2"],"rcoef":[2,1],"pform":["(NH4)2SO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氨与二氧化硫制亚硫酸铵","aq":false},{"rform":["CaCO3","HCl"],"rcoef":[1,2],"pform":["CaCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"石灰石与盐酸反应","aq":false},{"rform":["MgCO3","HCl"],"rcoef":[1,2],"pform":["MgCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"菱镁矿与盐酸反应","aq":false},{"rform":["BaCO3","HCl"],"rcoef":[1,2],"pform":["BaCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"毒重石与盐酸反应","aq":false},{"rform":["CuO","HCl"],"rcoef":[1,2],"pform":["CuCl2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化铜与盐酸制氯化铜","aq":false},{"rform":["ZnO","HCl"],"rcoef":[1,2],"pform":["ZnCl2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化锌与盐酸制氯化锌","aq":false},{"rform":["Fe2O3","HCl"],"rcoef":[1,6],"pform":["FeCl3","H2O"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"氧化铁与盐酸制氯化铁","aq":false},{"rform":["MnO2","HCl"],"rcoef":[1,4],"pform":["MnCl2","Cl2","H2O"],"pcoef":[1,1,2],"pstate":["aq","",""],"need":"加热","desc":"二氧化锰与浓盐酸制氯气","aq":false},{"rform":["CuO","H2SO4"],"rcoef":[1,1],"pform":["CuSO4","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化铜与硫酸制硫酸铜","aq":false},{"rform":["ZnO","H2SO4"],"rcoef":[1,1],"pform":["ZnSO4","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化锌与硫酸制硫酸锌","aq":false},{"rform":["Fe2O3","H2SO4"],"rcoef":[1,3],"pform":["Fe2(SO4)3","H2O"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"氧化铁与硫酸制硫酸铁","aq":false},{"rform":["MgO","HCl"],"rcoef":[1,2],"pform":["MgCl2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化镁与盐酸制氯化镁","aq":false},{"rform":["CaO","HCl"],"rcoef":[1,2],"pform":["CaCl2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化钙与盐酸制氯化钙","aq":false},{"rform":["BaO","HCl"],"rcoef":[1,2],"pform":["BaCl2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化钡与盐酸制氯化钡","aq":false},{"rform":["MgO","H2SO4"],"rcoef":[1,1],"pform":["MgSO4","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化镁与硫酸制硫酸镁","aq":false},{"rform":["CaO","H2SO4"],"rcoef":[1,1],"pform":["CaSO4","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氧化钙与硫酸制硫酸钙","aq":false},{"rform":["BaO","H2SO4"],"rcoef":[1,1],"pform":["BaSO4","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氧化钡与硫酸制硫酸钡(沉淀)","aq":false},{"rform":["CuO","HNO3"],"rcoef":[1,2],"pform":["Cu(NO3)2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化铜与硝酸制硝酸铜","aq":false},{"rform":["ZnO","HNO3"],"rcoef":[1,2],"pform":["Zn(NO3)2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氧化锌与硝酸制硝酸锌","aq":false},{"rform":["Fe2O3","HNO3"],"rcoef":[1,6],"pform":["Fe(NO3)3","H2O"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"氧化铁与硝酸制硝酸铁","aq":false},{"rform":["Ag2O","HNO3"],"rcoef":[1,2],"pform":["AgNO3","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"氧化银与硝酸制硝酸银","aq":false},{"rform":["Fe","HCl"],"rcoef":[1,2],"pform":["FeCl2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"铁与盐酸反应","aq":false},{"rform":["Zn","HCl"],"rcoef":[1,2],"pform":["ZnCl2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"锌与盐酸反应","aq":false},{"rform":["Fe","H2SO4"],"rcoef":[1,1],"pform":["FeSO4","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"铁与硫酸反应","aq":false},{"rform":["Zn","H2SO4"],"rcoef":[1,1],"pform":["ZnSO4","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"锌与硫酸反应","aq":false},{"rform":["Ag","HNO3"],"rcoef":[3,4],"pform":["AgNO3","NO","H2O"],"pcoef":[3,1,2],"pstate":["aq","",""],"need":"无","desc":"银与稀硝酸反应","aq":false},{"rform":["NaOH","H2SO4"],"rcoef":[2,1],"pform":["Na2SO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"氢氧化钠与硫酸中和","aq":true},{"rform":["NaOH","HNO3"],"rcoef":[1,1],"pform":["NaNO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钠与硝酸中和","aq":true},{"rform":["KOH","H2SO4"],"rcoef":[2,1],"pform":["K2SO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"氢氧化钾与硫酸中和","aq":true},{"rform":["KOH","HNO3"],"rcoef":[1,1],"pform":["KNO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钾与硝酸中和","aq":true},{"rform":["NaOH","CO2"],"rcoef":[2,1],"pform":["Na2CO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钠吸收二氧化碳制碳酸钠","aq":true},{"rform":["KOH","CO2"],"rcoef":[2,1],"pform":["K2CO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钾吸收二氧化碳制碳酸钾","aq":true},{"rform":["NaOH","SO2"],"rcoef":[2,1],"pform":["Na2SO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钠吸收二氧化硫制亚硫酸钠","aq":true},{"rform":["KOH","SO2"],"rcoef":[2,1],"pform":["K2SO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钾吸收二氧化硫制亚硫酸钾","aq":true},{"rform":["CaO","H2O"],"rcoef":[1,1],"pform":["Ca(OH)2"],"pcoef":[1],"pstate":["aq"],"need":"无","desc":"生石灰与水制熟石灰","aq":false},{"rform":["BaO","H2O"],"rcoef":[1,1],"pform":["Ba(OH)2"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氧化钡与水制氢氧化钡","aq":false},{"rform":["MgO","H2O"],"rcoef":[1,1],"pform":["Mg(OH)2"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氧化镁与水制氢氧化镁","aq":false},{"rform":["AgNO3","NaCl"],"rcoef":[1,1],"pform":["AgCl","NaNO3"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"氯化银沉淀","aq":true},{"rform":["AgNO3","KCl"],"rcoef":[1,1],"pform":["AgCl","KNO3"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"氯化银沉淀","aq":true},{"rform":["BaCl2","Na2SO4"],"rcoef":[1,1],"pform":["BaSO4","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["BaCl2","(NH4)2SO4"],"rcoef":[1,1],"pform":["BaSO4","NH4Cl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["Na2CO3","CaCl2"],"rcoef":[1,1],"pform":["CaCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钙沉淀","aq":true},{"rform":["Na2CO3","BaCl2"],"rcoef":[1,1],"pform":["BaCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钡沉淀","aq":true},{"rform":["K2CO3","CaCl2"],"rcoef":[1,1],"pform":["CaCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钙沉淀","aq":true},{"rform":["(NH4)2CO3","CaCl2"],"rcoef":[1,1],"pform":["CaCO3","NH4Cl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钙沉淀","aq":true},{"rform":["Na2SO3","BaCl2"],"rcoef":[1,1],"pform":["BaSO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸钡沉淀","aq":true},{"rform":["BaCl2","MgSO4"],"rcoef":[1,1],"pform":["BaSO4","MgCl2"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["BaCl2","H2SO4"],"rcoef":[1,1],"pform":["BaSO4","HCl"],"pcoef":[1,2],"pstate":["s",""],"need":"无","desc":"BaCl2+H2SO4->BaSO4+2HCl","aq":true},{"rform":["CuCl2","Na2CO3"],"rcoef":[1,1],"pform":["CuCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸铜沉淀","aq":true},{"rform":["FeCl2","Na2CO3"],"rcoef":[1,1],"pform":["FeCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸亚铁沉淀","aq":true},{"rform":["ZnCl2","Na2CO3"],"rcoef":[1,1],"pform":["ZnCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸锌沉淀","aq":true},{"rform":["MnCl2","Na2CO3"],"rcoef":[1,1],"pform":["MnCO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸锰沉淀","aq":true},{"rform":["CaCl2","Na2SO3"],"rcoef":[1,1],"pform":["CaSO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸钙沉淀","aq":true},{"rform":["MgCl2","Na2SO3"],"rcoef":[1,1],"pform":["MgSO3","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸镁沉淀","aq":true},{"rform":["AgNO3","Na2CO3"],"rcoef":[2,1],"pform":["Ag2CO3","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸银沉淀","aq":true},{"rform":["Fe2O3","CO"],"rcoef":[1,3],"pform":["Fe","CO2"],"pcoef":[2,3],"pstate":["s",""],"need":"高温","desc":"一氧化碳还原氧化铁(高炉炼铁)","aq":false},{"rform":["CuO","CO"],"rcoef":[1,1],"pform":["Cu","CO2"],"pcoef":[1,1],"pstate":["s",""],"need":"高温","desc":"一氧化碳还原氧化铜","aq":false},{"rform":["ZnO","CO"],"rcoef":[1,1],"pform":["Zn","CO2"],"pcoef":[1,1],"pstate":["s",""],"need":"高温","desc":"一氧化碳还原氧化锌","aq":false},{"rform":["CO2","Mg"],"rcoef":[1,2],"pform":["C","MgO"],"pcoef":[1,2],"pstate":["s","s"],"need":"高温","desc":"镁在二氧化碳中燃烧还原出碳","aq":false},{"rform":["C","CO2"],"rcoef":[1,1],"pform":["CO"],"pcoef":[2],"pstate":[""],"need":"高温","desc":"碳与二氧化碳反应制一氧化碳","aq":false},{"rform":["MnO2","C"],"rcoef":[1,2],"pform":["Mn","CO"],"pcoef":[1,2],"pstate":["s",""],"need":"高温","desc":"碳热还原二氧化锰","aq":false},{"rform":["ZnO","H2"],"rcoef":[1,1],"pform":["Zn","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"加热","desc":"氢气还原氧化锌","aq":false},{"rform":["CuO","H2"],"rcoef":[1,1],"pform":["Cu","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"加热","desc":"氢气还原氧化铜","aq":false},{"rform":["Mg","O2"],"rcoef":[2,1],"pform":["MgO"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"镁条燃烧","aq":false},{"rform":["Fe","O2"],"rcoef":[3,2],"pform":["Fe3O4"],"pcoef":[1],"pstate":["s"],"need":"加热","desc":"铁在氧气中燃烧生成四氧化三铁","aq":false},{"rform":["Cu","O2"],"rcoef":[2,1],"pform":["CuO"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"铜在氧气中加热变黑","aq":false},{"rform":["Zn","O2"],"rcoef":[2,1],"pform":["ZnO"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"锌在氧气中燃烧","aq":false},{"rform":["Ca","O2"],"rcoef":[2,1],"pform":["CaO"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"钙在氧气中燃烧","aq":false},{"rform":["Ba","O2"],"rcoef":[2,1],"pform":["BaO"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"钡在氧气中燃烧","aq":false},{"rform":["Al","O2"],"rcoef":[4,3],"pform":["Al2O3"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"铝在氧气中剧烈燃烧","aq":false},{"rform":["C","O2"],"rcoef":[1,1],"pform":["CO2"],"pcoef":[1],"pstate":[""],"need":"加热","desc":"碳充分燃烧","aq":false},{"rform":["S","O2"],"rcoef":[1,1],"pform":["SO2"],"pcoef":[1],"pstate":[""],"need":"加热","desc":"硫在氧气中燃烧(蓝紫色火焰)","aq":false},{"rform":["H2","O2"],"rcoef":[2,1],"pform":["H2O"],"pcoef":[2],"pstate":[""],"need":"加热","desc":"氢气燃烧(淡蓝色火焰)","aq":false},{"rform":["CO","O2"],"rcoef":[2,1],"pform":["CO2"],"pcoef":[2],"pstate":[""],"need":"加热","desc":"一氧化碳燃烧(蓝色火焰)","aq":false},{"rform":["Na","O2"],"rcoef":[4,1],"pform":["Na2O"],"pcoef":[2],"pstate":["s"],"need":"无","desc":"钠缓慢氧化(燃烧则生成过氧化钠, 超出范围)","aq":false},{"rform":["K","O2"],"rcoef":[4,1],"pform":["K2O"],"pcoef":[2],"pstate":["s"],"need":"无","desc":"钾缓慢氧化","aq":false},{"rform":["Cu","Cl2"],"rcoef":[1,1],"pform":["CuCl2"],"pcoef":[1],"pstate":["s"],"need":"加热","desc":"铜在氯气中燃烧(棕黄色烟)","aq":false},{"rform":["Fe","Cl2"],"rcoef":[2,3],"pform":["FeCl3"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"铁在氯气中燃烧(直接生成+3价铁)","aq":false},{"rform":["Mg","Cl2"],"rcoef":[1,1],"pform":["MgCl2"],"pcoef":[1],"pstate":["s"],"need":"加热","desc":"镁在氯气中燃烧","aq":false},{"rform":["Zn","Cl2"],"rcoef":[1,1],"pform":["ZnCl2"],"pcoef":[1],"pstate":["s"],"need":"加热","desc":"锌在氯气中燃烧","aq":false},{"rform":["Na","Cl2"],"rcoef":[2,1],"pform":["NaCl"],"pcoef":[2],"pstate":["s"],"need":"加热","desc":"钠在氯气中剧烈燃烧","aq":false},{"rform":["NO","O2"],"rcoef":[2,1],"pform":["NO2"],"pcoef":[2],"pstate":[""],"need":"无","desc":"一氧化氮遇氧气变成二氧化氮","aq":false},{"rform":["NO2","H2O"],"rcoef":[3,1],"pform":["HNO3","NO"],"pcoef":[2,1],"pstate":["",""],"need":"无","desc":"二氧化氮溶于水制硝酸","aq":false},{"rform":["Na2O","H2O"],"rcoef":[1,1],"pform":["NaOH"],"pcoef":[2],"pstate":["aq"],"need":"无","desc":"氧化钠与水剧烈化合","aq":false},{"rform":["K2O","H2O"],"rcoef":[1,1],"pform":["KOH"],"pcoef":[2],"pstate":["aq"],"need":"无","desc":"氧化钾与水剧烈化合","aq":false},{"rform":["CaO","CO2"],"rcoef":[1,1],"pform":["CaCO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氧化钙吸收二氧化碳","aq":false},{"rform":["BaO","CO2"],"rcoef":[1,1],"pform":["BaCO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氧化钡吸收二氧化碳","aq":false},{"rform":["MgO","CO2"],"rcoef":[1,1],"pform":["MgCO3"],"pcoef":[1],"pstate":["s"],"need":"无","desc":"氧化镁与二氧化碳化合","aq":false},{"rform":["NH3","H2O"],"rcoef":[1,1],"pform":["NH3·H2O"],"pcoef":[1],"pstate":["aq"],"need":"无","desc":"氨气溶于水成氨水","aq":false},{"rform":["Cu2(OH)2CO3"],"rcoef":[1],"pform":["CuO","H2O","CO2"],"pcoef":[2,1,1],"pstate":["s","",""],"need":"加热","desc":"孔雀石(碱式碳酸铜)受热分解","aq":false},{"rform":["NH4Cl"],"rcoef":[1],"pform":["NH3","HCl"],"pcoef":[1,1],"pstate":["",""],"need":"加热","desc":"氯化铵受热分解","aq":false},{"rform":["(NH4)2CO3"],"rcoef":[1],"pform":["NH3","H2O","CO2"],"pcoef":[2,1,1],"pstate":["","",""],"need":"加热","desc":"碳酸铵受热分解","aq":false},{"rform":["HNO3"],"rcoef":[4],"pform":["NO2","O2","H2O"],"pcoef":[4,1,2],"pstate":["","",""],"need":"加热","desc":"浓硝酸受热/见光分解","aq":false},{"rform":["CuSO4","H2O"],"rcoef":[2,2],"pform":["Cu","H2SO4","O2"],"pcoef":[2,2,1],"pstate":["s","",""],"need":"电解","desc":"电解硫酸铜溶液","aq":false},{"rform":["AgNO3","H2O"],"rcoef":[4,2],"pform":["Ag","HNO3","O2"],"pcoef":[4,4,1],"pstate":["s","",""],"need":"电解","desc":"电解硝酸银溶液","aq":false},{"rform":["NaOH","HCl"],"rcoef":[1,1],"pform":["NaCl","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"NaOH 与 HCl 中和","aq":true},{"rform":["KOH","HCl"],"rcoef":[1,1],"pform":["KCl","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"KOH 与 HCl 中和","aq":true},{"rform":["Ca(OH)2","HCl"],"rcoef":[1,2],"pform":["CaCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Ca(OH)2 与 HCl 中和","aq":true},{"rform":["Ca(OH)2","H2SO4"],"rcoef":[1,1],"pform":["CaSO4","H2O"],"pcoef":[1,2],"pstate":["s",""],"need":"无","desc":"Ca(OH)2 与 H2SO4 中和","aq":true},{"rform":["Ca(OH)2","HNO3"],"rcoef":[1,2],"pform":["Ca(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Ca(OH)2 与 HNO3 中和","aq":true},{"rform":["Ba(OH)2","HCl"],"rcoef":[1,2],"pform":["BaCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Ba(OH)2 与 HCl 中和","aq":true},{"rform":["Ba(OH)2","H2SO4"],"rcoef":[1,1],"pform":["BaSO4","H2O"],"pcoef":[1,2],"pstate":["s",""],"need":"无","desc":"Ba(OH)2 与 H2SO4 中和","aq":true},{"rform":["Ba(OH)2","HNO3"],"rcoef":[1,2],"pform":["Ba(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Ba(OH)2 与 HNO3 中和","aq":true},{"rform":["Mg(OH)2","HCl"],"rcoef":[1,2],"pform":["MgCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mg(OH)2 与 HCl 中和","aq":false},{"rform":["Mg(OH)2","H2SO4"],"rcoef":[1,1],"pform":["MgSO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mg(OH)2 与 H2SO4 中和","aq":false},{"rform":["Mg(OH)2","HNO3"],"rcoef":[1,2],"pform":["Mg(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mg(OH)2 与 HNO3 中和","aq":false},{"rform":["Fe(OH)2","HCl"],"rcoef":[1,2],"pform":["FeCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Fe(OH)2 与 HCl 中和","aq":false},{"rform":["Fe(OH)2","H2SO4"],"rcoef":[1,1],"pform":["FeSO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Fe(OH)2 与 H2SO4 中和","aq":false},{"rform":["Fe(OH)2","HNO3"],"rcoef":[1,2],"pform":["Fe(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Fe(OH)2 与 HNO3 中和","aq":false},{"rform":["Fe(OH)3","HCl"],"rcoef":[1,3],"pform":["FeCl3","H2O"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"Fe(OH)3 与 HCl 中和","aq":false},{"rform":["Fe(OH)3","H2SO4"],"rcoef":[2,3],"pform":["Fe2(SO4)3","H2O"],"pcoef":[1,6],"pstate":["aq",""],"need":"无","desc":"Fe(OH)3 与 H2SO4 中和","aq":false},{"rform":["Fe(OH)3","HNO3"],"rcoef":[1,3],"pform":["Fe(NO3)3","H2O"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"Fe(OH)3 与 HNO3 中和","aq":false},{"rform":["Cu(OH)2","HCl"],"rcoef":[1,2],"pform":["CuCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Cu(OH)2 与 HCl 中和","aq":false},{"rform":["Cu(OH)2","H2SO4"],"rcoef":[1,1],"pform":["CuSO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Cu(OH)2 与 H2SO4 中和","aq":false},{"rform":["Cu(OH)2","HNO3"],"rcoef":[1,2],"pform":["Cu(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Cu(OH)2 与 HNO3 中和","aq":false},{"rform":["Zn(OH)2","HCl"],"rcoef":[1,2],"pform":["ZnCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Zn(OH)2 与 HCl 中和","aq":false},{"rform":["Zn(OH)2","H2SO4"],"rcoef":[1,1],"pform":["ZnSO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Zn(OH)2 与 H2SO4 中和","aq":false},{"rform":["Zn(OH)2","HNO3"],"rcoef":[1,2],"pform":["Zn(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Zn(OH)2 与 HNO3 中和","aq":false},{"rform":["Mn(OH)2","HCl"],"rcoef":[1,2],"pform":["MnCl2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mn(OH)2 与 HCl 中和","aq":false},{"rform":["Mn(OH)2","H2SO4"],"rcoef":[1,1],"pform":["MnSO4","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mn(OH)2 与 H2SO4 中和","aq":false},{"rform":["Mn(OH)2","HNO3"],"rcoef":[1,2],"pform":["Mn(NO3)2","H2O"],"pcoef":[1,2],"pstate":["aq",""],"need":"无","desc":"Mn(OH)2 与 HNO3 中和","aq":false},{"rform":["Al(OH)3","HCl"],"rcoef":[1,3],"pform":["AlCl3","H2O"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"Al(OH)3 与 HCl 中和","aq":false},{"rform":["Al(OH)3","H2SO4"],"rcoef":[2,3],"pform":["Al2(SO4)3","H2O"],"pcoef":[1,6],"pstate":["aq",""],"need":"无","desc":"Al(OH)3 与 H2SO4 中和","aq":false},{"rform":["Al(OH)3","HNO3"],"rcoef":[1,3],"pform":["Al(NO3)3","H2O"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"Al(OH)3 与 HNO3 中和","aq":false},{"rform":["Na2O","HCl"],"rcoef":[1,2],"pform":["NaCl","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"Na2O 与 HCl 反应","aq":false},{"rform":["Na2O","H2SO4"],"rcoef":[1,1],"pform":["Na2SO4","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"Na2O 与 H2SO4 反应","aq":false},{"rform":["Na2O","HNO3"],"rcoef":[1,2],"pform":["NaNO3","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"Na2O 与 HNO3 反应","aq":false},{"rform":["K2O","HCl"],"rcoef":[1,2],"pform":["KCl","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"K2O 与 HCl 反应","aq":false},{"rform":["K2O","H2SO4"],"rcoef":[1,1],"pform":["K2SO4","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"K2O 与 H2SO4 反应","aq":false},{"rform":["K2O","HNO3"],"rcoef":[1,2],"pform":["KNO3","H2O"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"K2O 与 HNO3 反应","aq":false},{"rform":["MgO","HNO3"],"rcoef":[1,2],"pform":["Mg(NO3)2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"MgO 与 HNO3 反应","aq":false},{"rform":["CaO","HNO3"],"rcoef":[1,2],"pform":["Ca(NO3)2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"CaO 与 HNO3 反应","aq":false},{"rform":["BaO","HNO3"],"rcoef":[1,2],"pform":["Ba(NO3)2","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"BaO 与 HNO3 反应","aq":false},{"rform":["Al2O3","HCl"],"rcoef":[1,6],"pform":["AlCl3","H2O"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"Al2O3 与 HCl 反应","aq":false},{"rform":["Al2O3","H2SO4"],"rcoef":[1,3],"pform":["Al2(SO4)3","H2O"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"Al2O3 与 H2SO4 反应","aq":false},{"rform":["Al2O3","HNO3"],"rcoef":[1,6],"pform":["Al(NO3)3","H2O"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"Al2O3 与 HNO3 反应","aq":false},{"rform":["Ag2O","HCl"],"rcoef":[1,2],"pform":["AgCl","H2O"],"pcoef":[2,1],"pstate":["s",""],"need":"无","desc":"氧化银与盐酸(生成氯化银沉淀)","aq":false},{"rform":["Ag2O","H2SO4"],"rcoef":[1,1],"pform":["Ag2SO4","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氧化银与硫酸制硫酸银(微溶)","aq":false},{"rform":["FeO","HNO3"],"rcoef":[3,10],"pform":["Fe(NO3)3","NO","H2O"],"pcoef":[3,1,5],"pstate":["aq","",""],"need":"无","desc":"氧化亚铁与稀硝酸(被氧化为+3价)","aq":false},{"rform":["Fe3O4","HCl"],"rcoef":[1,8],"pform":["FeCl2","FeCl3","H2O"],"pcoef":[1,2,4],"pstate":["aq","aq",""],"need":"无","desc":"四氧化三铁与盐酸(混合价态)","aq":false},{"rform":["Fe3O4","H2SO4"],"rcoef":[1,4],"pform":["FeSO4","Fe2(SO4)3","H2O"],"pcoef":[1,1,4],"pstate":["aq","aq",""],"need":"无","desc":"四氧化三铁与硫酸","aq":false},{"rform":["Fe3O4","HNO3"],"rcoef":[1,8],"pform":["Fe(NO3)2","Fe(NO3)3","H2O"],"pcoef":[1,2,4],"pstate":["aq","aq",""],"need":"无","desc":"四氧化三铁与硝酸","aq":false},{"rform":["CaCO3","HNO3"],"rcoef":[1,2],"pform":["Ca(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"CaCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["MgCO3","H2SO4"],"rcoef":[1,1],"pform":["MgSO4","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"MgCO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["MgCO3","HNO3"],"rcoef":[1,2],"pform":["Mg(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"MgCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["BaCO3","HNO3"],"rcoef":[1,2],"pform":["Ba(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"BaCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["FeCO3","HCl"],"rcoef":[1,2],"pform":["FeCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"FeCO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["FeCO3","H2SO4"],"rcoef":[1,1],"pform":["FeSO4","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"FeCO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["FeCO3","HNO3"],"rcoef":[1,2],"pform":["Fe(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"FeCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["CuCO3","HCl"],"rcoef":[1,2],"pform":["CuCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"CuCO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["CuCO3","H2SO4"],"rcoef":[1,1],"pform":["CuSO4","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"CuCO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["CuCO3","HNO3"],"rcoef":[1,2],"pform":["Cu(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"CuCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["ZnCO3","HCl"],"rcoef":[1,2],"pform":["ZnCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"ZnCO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["ZnCO3","H2SO4"],"rcoef":[1,1],"pform":["ZnSO4","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"ZnCO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["ZnCO3","HNO3"],"rcoef":[1,2],"pform":["Zn(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"ZnCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["MnCO3","HCl"],"rcoef":[1,2],"pform":["MnCl2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"MnCO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["MnCO3","H2SO4"],"rcoef":[1,1],"pform":["MnSO4","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"MnCO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["MnCO3","HNO3"],"rcoef":[1,2],"pform":["Mn(NO3)2","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"MnCO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["Na2CO3","HCl"],"rcoef":[1,2],"pform":["NaCl","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"Na2CO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["Na2CO3","H2SO4"],"rcoef":[1,1],"pform":["Na2SO4","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"Na2CO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["Na2CO3","HNO3"],"rcoef":[1,2],"pform":["NaNO3","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"Na2CO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["K2CO3","HCl"],"rcoef":[1,2],"pform":["KCl","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"K2CO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["K2CO3","H2SO4"],"rcoef":[1,1],"pform":["K2SO4","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"K2CO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["K2CO3","HNO3"],"rcoef":[1,2],"pform":["KNO3","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"K2CO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["(NH4)2CO3","HCl"],"rcoef":[1,2],"pform":["NH4Cl","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"(NH4)2CO3 与 HCl 反应放出二氧化碳","aq":false},{"rform":["(NH4)2CO3","H2SO4"],"rcoef":[1,1],"pform":["NH42SO4","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"(NH4)2CO3 与 H2SO4 反应放出二氧化碳","aq":false},{"rform":["(NH4)2CO3","HNO3"],"rcoef":[1,2],"pform":["NH4NO3","H2O","CO2"],"pcoef":[2,1,1],"pstate":["aq","",""],"need":"无","desc":"(NH4)2CO3 与 HNO3 反应放出二氧化碳","aq":false},{"rform":["Ag2CO3","HCl"],"rcoef":[1,2],"pform":["AgCl","H2O","CO2"],"pcoef":[2,1,1],"pstate":["s","",""],"need":"无","desc":"碳酸银与盐酸转化为氯化银","aq":false},{"rform":["Ca(OH)2","CO2"],"rcoef":[1,1],"pform":["CaCO3","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"石灰水变浑浊(检验二氧化碳)","aq":true},{"rform":["Ba(OH)2","CO2"],"rcoef":[1,1],"pform":["BaCO3","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氢氧化钡吸收二氧化碳","aq":true},{"rform":["Ca(OH)2","SO2"],"rcoef":[1,1],"pform":["CaSO3","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"石灰水吸收二氧化硫","aq":true},{"rform":["Ba(OH)2","SO2"],"rcoef":[1,1],"pform":["BaSO3","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氢氧化钡吸收二氧化硫","aq":true},{"rform":["NaOH","SO3"],"rcoef":[2,1],"pform":["Na2SO4","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钠吸收三氧化硫","aq":true},{"rform":["KOH","SO3"],"rcoef":[2,1],"pform":["K2SO4","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"氢氧化钾吸收三氧化硫","aq":true},{"rform":["Ca(OH)2","SO3"],"rcoef":[1,1],"pform":["CaSO4","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"石灰水吸收三氧化硫","aq":true},{"rform":["Ba(OH)2","SO3"],"rcoef":[1,1],"pform":["BaSO4","H2O"],"pcoef":[1,1],"pstate":["s",""],"need":"无","desc":"氢氧化钡吸收三氧化硫","aq":true},{"rform":["NaOH","CuCl2"],"rcoef":[2,1],"pform":["Cu(OH)2","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 CuCl2 生成沉淀","aq":true},{"rform":["NaOH","CuSO4"],"rcoef":[2,1],"pform":["Cu(OH)2","Na2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 CuSO4 生成沉淀","aq":true},{"rform":["NaOH","Cu(NO3)2"],"rcoef":[2,1],"pform":["Cu(OH)2","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Cu(NO3)2 生成沉淀","aq":true},{"rform":["NaOH","FeCl2"],"rcoef":[2,1],"pform":["Fe(OH)2","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 FeCl2 生成沉淀","aq":true},{"rform":["NaOH","FeSO4"],"rcoef":[2,1],"pform":["Fe(OH)2","Na2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 FeSO4 生成沉淀","aq":true},{"rform":["NaOH","Fe(NO3)2"],"rcoef":[2,1],"pform":["Fe(OH)2","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Fe(NO3)2 生成沉淀","aq":true},{"rform":["NaOH","FeCl3"],"rcoef":[3,1],"pform":["Fe(OH)3","NaCl"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 FeCl3 生成沉淀","aq":true},{"rform":["NaOH","Fe2(SO4)3"],"rcoef":[6,1],"pform":["Fe(OH)3","Na2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Fe2(SO4)3 生成沉淀","aq":true},{"rform":["NaOH","Fe(NO3)3"],"rcoef":[3,1],"pform":["Fe(OH)3","NaNO3"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Fe(NO3)3 生成沉淀","aq":true},{"rform":["NaOH","MgCl2"],"rcoef":[2,1],"pform":["Mg(OH)2","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 MgCl2 生成沉淀","aq":true},{"rform":["NaOH","MgSO4"],"rcoef":[2,1],"pform":["Mg(OH)2","Na2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 MgSO4 生成沉淀","aq":true},{"rform":["NaOH","Mg(NO3)2"],"rcoef":[2,1],"pform":["Mg(OH)2","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Mg(NO3)2 生成沉淀","aq":true},{"rform":["NaOH","MnCl2"],"rcoef":[2,1],"pform":["Mn(OH)2","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 MnCl2 生成沉淀","aq":true},{"rform":["NaOH","MnSO4"],"rcoef":[2,1],"pform":["Mn(OH)2","Na2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 MnSO4 生成沉淀","aq":true},{"rform":["NaOH","Mn(NO3)2"],"rcoef":[2,1],"pform":["Mn(OH)2","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Mn(NO3)2 生成沉淀","aq":true},{"rform":["NaOH","ZnCl2"],"rcoef":[2,1],"pform":["Zn(OH)2","NaCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 ZnCl2 生成沉淀","aq":true},{"rform":["NaOH","ZnSO4"],"rcoef":[2,1],"pform":["Zn(OH)2","Na2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 ZnSO4 生成沉淀","aq":true},{"rform":["NaOH","Zn(NO3)2"],"rcoef":[2,1],"pform":["Zn(OH)2","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Zn(NO3)2 生成沉淀","aq":true},{"rform":["NaOH","AlCl3"],"rcoef":[3,1],"pform":["Al(OH)3","NaCl"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 AlCl3 生成沉淀","aq":true},{"rform":["NaOH","Al2(SO4)3"],"rcoef":[6,1],"pform":["Al(OH)3","Na2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Al2(SO4)3 生成沉淀","aq":true},{"rform":["NaOH","Al(NO3)3"],"rcoef":[3,1],"pform":["Al(OH)3","NaNO3"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"NaOH 与 Al(NO3)3 生成沉淀","aq":true},{"rform":["KOH","CuCl2"],"rcoef":[2,1],"pform":["Cu(OH)2","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 CuCl2 生成沉淀","aq":true},{"rform":["KOH","CuSO4"],"rcoef":[2,1],"pform":["Cu(OH)2","K2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"KOH 与 CuSO4 生成沉淀","aq":true},{"rform":["KOH","Cu(NO3)2"],"rcoef":[2,1],"pform":["Cu(OH)2","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Cu(NO3)2 生成沉淀","aq":true},{"rform":["KOH","FeCl2"],"rcoef":[2,1],"pform":["Fe(OH)2","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 FeCl2 生成沉淀","aq":true},{"rform":["KOH","FeSO4"],"rcoef":[2,1],"pform":["Fe(OH)2","K2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"KOH 与 FeSO4 生成沉淀","aq":true},{"rform":["KOH","Fe(NO3)2"],"rcoef":[2,1],"pform":["Fe(OH)2","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Fe(NO3)2 生成沉淀","aq":true},{"rform":["KOH","FeCl3"],"rcoef":[3,1],"pform":["Fe(OH)3","KCl"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 FeCl3 生成沉淀","aq":true},{"rform":["KOH","Fe2(SO4)3"],"rcoef":[6,1],"pform":["Fe(OH)3","K2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Fe2(SO4)3 生成沉淀","aq":true},{"rform":["KOH","Fe(NO3)3"],"rcoef":[3,1],"pform":["Fe(OH)3","KNO3"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Fe(NO3)3 生成沉淀","aq":true},{"rform":["KOH","MgCl2"],"rcoef":[2,1],"pform":["Mg(OH)2","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 MgCl2 生成沉淀","aq":true},{"rform":["KOH","MgSO4"],"rcoef":[2,1],"pform":["Mg(OH)2","K2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"KOH 与 MgSO4 生成沉淀","aq":true},{"rform":["KOH","Mg(NO3)2"],"rcoef":[2,1],"pform":["Mg(OH)2","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Mg(NO3)2 生成沉淀","aq":true},{"rform":["KOH","MnCl2"],"rcoef":[2,1],"pform":["Mn(OH)2","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 MnCl2 生成沉淀","aq":true},{"rform":["KOH","MnSO4"],"rcoef":[2,1],"pform":["Mn(OH)2","K2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"KOH 与 MnSO4 生成沉淀","aq":true},{"rform":["KOH","Mn(NO3)2"],"rcoef":[2,1],"pform":["Mn(OH)2","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Mn(NO3)2 生成沉淀","aq":true},{"rform":["KOH","ZnCl2"],"rcoef":[2,1],"pform":["Zn(OH)2","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 ZnCl2 生成沉淀","aq":true},{"rform":["KOH","ZnSO4"],"rcoef":[2,1],"pform":["Zn(OH)2","K2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"KOH 与 ZnSO4 生成沉淀","aq":true},{"rform":["KOH","Zn(NO3)2"],"rcoef":[2,1],"pform":["Zn(OH)2","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Zn(NO3)2 生成沉淀","aq":true},{"rform":["KOH","AlCl3"],"rcoef":[3,1],"pform":["Al(OH)3","KCl"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 AlCl3 生成沉淀","aq":true},{"rform":["KOH","Al2(SO4)3"],"rcoef":[6,1],"pform":["Al(OH)3","K2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Al2(SO4)3 生成沉淀","aq":true},{"rform":["KOH","Al(NO3)3"],"rcoef":[3,1],"pform":["Al(OH)3","KNO3"],"pcoef":[1,3],"pstate":["s","aq"],"need":"无","desc":"KOH 与 Al(NO3)3 生成沉淀","aq":true},{"rform":["Ca(OH)2","CuCl2"],"rcoef":[1,1],"pform":["Cu(OH)2","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 CuCl2 生成沉淀","aq":true},{"rform":["Ca(OH)2","CuSO4"],"rcoef":[1,1],"pform":["Cu(OH)2","Ca2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 CuSO4 生成沉淀","aq":true},{"rform":["Ca(OH)2","FeCl2"],"rcoef":[1,1],"pform":["Fe(OH)2","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 FeCl2 生成沉淀","aq":true},{"rform":["Ca(OH)2","FeSO4"],"rcoef":[1,1],"pform":["Fe(OH)2","Ca2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 FeSO4 生成沉淀","aq":true},{"rform":["Ca(OH)2","FeCl3"],"rcoef":[1,1],"pform":["Fe(OH)3","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 FeCl3 生成沉淀","aq":true},{"rform":["Ca(OH)2","Fe2(SO4)3"],"rcoef":[3,1],"pform":["Fe(OH)3","Ca2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 Fe2(SO4)3 生成沉淀","aq":true},{"rform":["Ca(OH)2","MgCl2"],"rcoef":[1,1],"pform":["Mg(OH)2","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 MgCl2 生成沉淀","aq":true},{"rform":["Ca(OH)2","MgSO4"],"rcoef":[1,1],"pform":["Mg(OH)2","Ca2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 MgSO4 生成沉淀","aq":true},{"rform":["Ca(OH)2","MnCl2"],"rcoef":[1,1],"pform":["Mn(OH)2","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 MnCl2 生成沉淀","aq":true},{"rform":["Ca(OH)2","MnSO4"],"rcoef":[1,1],"pform":["Mn(OH)2","Ca2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 MnSO4 生成沉淀","aq":true},{"rform":["Ca(OH)2","ZnCl2"],"rcoef":[1,1],"pform":["Zn(OH)2","CaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 ZnCl2 生成沉淀","aq":true},{"rform":["Ca(OH)2","ZnSO4"],"rcoef":[1,1],"pform":["Zn(OH)2","Ca2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ca(OH)2 与 ZnSO4 生成沉淀","aq":true},{"rform":["Ba(OH)2","CuCl2"],"rcoef":[1,1],"pform":["Cu(OH)2","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 CuCl2 生成沉淀","aq":true},{"rform":["Ba(OH)2","CuSO4"],"rcoef":[1,1],"pform":["Cu(OH)2","Ba2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 CuSO4 生成沉淀","aq":true},{"rform":["Ba(OH)2","FeCl2"],"rcoef":[1,1],"pform":["Fe(OH)2","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 FeCl2 生成沉淀","aq":true},{"rform":["Ba(OH)2","FeSO4"],"rcoef":[1,1],"pform":["Fe(OH)2","Ba2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 FeSO4 生成沉淀","aq":true},{"rform":["Ba(OH)2","FeCl3"],"rcoef":[1,1],"pform":["Fe(OH)3","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 FeCl3 生成沉淀","aq":true},{"rform":["Ba(OH)2","Fe2(SO4)3"],"rcoef":[3,1],"pform":["Fe(OH)3","Ba2SO4"],"pcoef":[2,3],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 Fe2(SO4)3 生成沉淀","aq":true},{"rform":["Ba(OH)2","MgCl2"],"rcoef":[1,1],"pform":["Mg(OH)2","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 MgCl2 生成沉淀","aq":true},{"rform":["Ba(OH)2","MgSO4"],"rcoef":[1,1],"pform":["Mg(OH)2","Ba2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 MgSO4 生成沉淀","aq":true},{"rform":["Ba(OH)2","MnCl2"],"rcoef":[1,1],"pform":["Mn(OH)2","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 MnCl2 生成沉淀","aq":true},{"rform":["Ba(OH)2","MnSO4"],"rcoef":[1,1],"pform":["Mn(OH)2","Ba2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 MnSO4 生成沉淀","aq":true},{"rform":["Ba(OH)2","ZnCl2"],"rcoef":[1,1],"pform":["Zn(OH)2","BaCl"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 ZnCl2 生成沉淀","aq":true},{"rform":["Ba(OH)2","ZnSO4"],"rcoef":[1,1],"pform":["Zn(OH)2","Ba2SO4"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"Ba(OH)2 与 ZnSO4 生成沉淀","aq":true},{"rform":["AgNO3","NaOH"],"rcoef":[2,2],"pform":["Ag2O","NaNO3","H2O"],"pcoef":[1,2,1],"pstate":["s","aq",""],"need":"无","desc":"硝酸银与氢氧化钠(先得AgOH随即脱水)","aq":true},{"rform":["AgNO3","KOH"],"rcoef":[2,2],"pform":["Ag2O","KNO3","H2O"],"pcoef":[1,2,1],"pstate":["s","aq",""],"need":"无","desc":"硝酸银与氢氧化钾","aq":true},{"rform":["NH4Cl","NaOH"],"rcoef":[1,1],"pform":["NaCl","NH3","H2O"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"加热","desc":"NH4Cl 与 NaOH 反应放出氨气","aq":true},{"rform":["NH4Cl","KOH"],"rcoef":[1,1],"pform":["KCl","NH3","H2O"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"加热","desc":"NH4Cl 与 KOH 反应放出氨气","aq":true},{"rform":["NH4NO3","NaOH"],"rcoef":[1,1],"pform":["NaNO3","NH3","H2O"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"加热","desc":"NH4NO3 与 NaOH 反应放出氨气","aq":true},{"rform":["NH4NO3","KOH"],"rcoef":[1,1],"pform":["KNO3","NH3","H2O"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"加热","desc":"NH4NO3 与 KOH 反应放出氨气","aq":true},{"rform":["NH4NO3","Ca(OH)2"],"rcoef":[1,1],"pform":["Ca(NO3)2","NH3","H2O"],"pcoef":[1,2,2],"pstate":["aq","",""],"need":"加热","desc":"NH4NO3 与 氢氧化钙 反应放出氨气","aq":true},{"rform":["(NH4)2SO4","NaOH"],"rcoef":[1,2],"pform":["Na2SO4","NH3","H2O"],"pcoef":[1,2,2],"pstate":["aq","",""],"need":"加热","desc":"硫酸铵与碱反应放出氨气","aq":true},{"rform":["NH4HCO3","NaOH"],"rcoef":[1,2],"pform":["Na2CO3","NH3","H2O"],"pcoef":[1,1,2],"pstate":["aq","",""],"need":"加热","desc":"碳酸氢铵与碱反应放出氨气","aq":true},{"rform":["(NH4)2SO4","KOH"],"rcoef":[1,2],"pform":["K2SO4","NH3","H2O"],"pcoef":[1,2,2],"pstate":["aq","",""],"need":"加热","desc":"硫酸铵与碱反应放出氨气","aq":true},{"rform":["NH4HCO3","KOH"],"rcoef":[1,2],"pform":["K2CO3","NH3","H2O"],"pcoef":[1,1,2],"pstate":["aq","",""],"need":"加热","desc":"碳酸氢铵与碱反应放出氨气","aq":true},{"rform":["(NH4)2SO4","Ca(OH)2"],"rcoef":[1,1],"pform":["CaSO4","NH3","H2O"],"pcoef":[1,2,2],"pstate":["s","",""],"need":"加热","desc":"硫酸铵与氢氧化钙反应放出氨气","aq":true},{"rform":["NH4HCO3","Ca(OH)2"],"rcoef":[1,1],"pform":["CaCO3","NH3","H2O"],"pcoef":[1,1,2],"pstate":["s","",""],"need":"加热","desc":"碳酸氢铵与氢氧化钙反应","aq":true},{"rform":["Fe","CuSO4"],"rcoef":[1,1],"pform":["FeSO4","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"湿法炼铜(铁置换硫酸铜)","aq":true},{"rform":["Fe","CuCl2"],"rcoef":[1,1],"pform":["FeCl2","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"铁置换氯化铜","aq":true},{"rform":["Fe","Cu(NO3)2"],"rcoef":[1,1],"pform":["Fe(NO3)2","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"铁置换硝酸铜","aq":true},{"rform":["Zn","CuSO4"],"rcoef":[1,1],"pform":["ZnSO4","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换硫酸铜","aq":true},{"rform":["Zn","CuCl2"],"rcoef":[1,1],"pform":["ZnCl2","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换氯化铜","aq":true},{"rform":["Zn","Cu(NO3)2"],"rcoef":[1,1],"pform":["Zn(NO3)2","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换硝酸铜","aq":true},{"rform":["Zn","FeSO4"],"rcoef":[1,1],"pform":["ZnSO4","Fe"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换硫酸亚铁","aq":true},{"rform":["Zn","FeCl2"],"rcoef":[1,1],"pform":["ZnCl2","Fe"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换氯化亚铁","aq":true},{"rform":["Zn","Fe(NO3)2"],"rcoef":[1,1],"pform":["Zn(NO3)2","Fe"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锌置换硝酸亚铁","aq":true},{"rform":["Mg","CuSO4"],"rcoef":[1,1],"pform":["MgSO4","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"镁置换硫酸铜","aq":true},{"rform":["Mg","ZnSO4"],"rcoef":[1,1],"pform":["MgSO4","Zn"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"镁置换硫酸锌","aq":true},{"rform":["Mg","FeSO4"],"rcoef":[1,1],"pform":["MgSO4","Fe"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"镁置换硫酸亚铁","aq":true},{"rform":["Al","CuSO4"],"rcoef":[2,3],"pform":["Al2(SO4)3","Cu"],"pcoef":[1,3],"pstate":["aq","s"],"need":"无","desc":"铝置换硫酸铜","aq":true},{"rform":["Cu","AgNO3"],"rcoef":[1,2],"pform":["Cu(NO3)2","Ag"],"pcoef":[1,2],"pstate":["aq","s"],"need":"无","desc":"铜置换硝酸银(银树)","aq":true},{"rform":["Fe","AgNO3"],"rcoef":[1,2],"pform":["Fe(NO3)2","Ag"],"pcoef":[1,2],"pstate":["aq","s"],"need":"无","desc":"铁置换硝酸银","aq":true},{"rform":["Zn","AgNO3"],"rcoef":[1,2],"pform":["Zn(NO3)2","Ag"],"pcoef":[1,2],"pstate":["aq","s"],"need":"无","desc":"锌置换硝酸银","aq":true},{"rform":["Mg","AgNO3"],"rcoef":[1,2],"pform":["Mg(NO3)2","Ag"],"pcoef":[1,2],"pstate":["aq","s"],"need":"无","desc":"镁置换硝酸银","aq":true},{"rform":["Al","AgNO3"],"rcoef":[1,3],"pform":["Al(NO3)3","Ag"],"pcoef":[1,3],"pstate":["aq","s"],"need":"无","desc":"铝置换硝酸银","aq":true},{"rform":["Mn","CuSO4"],"rcoef":[1,1],"pform":["MnSO4","Cu"],"pcoef":[1,1],"pstate":["aq","s"],"need":"无","desc":"锰置换硫酸铜","aq":true},{"rform":["Mg","HCl"],"rcoef":[1,2],"pform":["MgCl2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"镁与盐酸反应","aq":false},{"rform":["Mg","H2SO4"],"rcoef":[1,1],"pform":["MgSO4","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"镁与稀硫酸反应","aq":false},{"rform":["Al","HCl"],"rcoef":[2,6],"pform":["AlCl3","H2"],"pcoef":[2,3],"pstate":["aq",""],"need":"无","desc":"铝与盐酸反应","aq":false},{"rform":["Al","H2SO4"],"rcoef":[2,3],"pform":["Al2(SO4)3","H2"],"pcoef":[1,3],"pstate":["aq",""],"need":"无","desc":"铝与稀硫酸反应","aq":false},{"rform":["Mn","HCl"],"rcoef":[1,2],"pform":["MnCl2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"锰与盐酸反应","aq":false},{"rform":["Mn","H2SO4"],"rcoef":[1,1],"pform":["MnSO4","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"锰与稀硫酸反应","aq":false},{"rform":["Fe","HNO3"],"rcoef":[3,8],"pform":["Fe(NO3)2","NO","H2O"],"pcoef":[3,2,4],"pstate":["aq","",""],"need":"无","desc":"铁与稀硝酸(过量铁生成+2价)","aq":false},{"rform":["Zn","HNO3"],"rcoef":[3,8],"pform":["Zn(NO3)2","NO","H2O"],"pcoef":[3,2,4],"pstate":["aq","",""],"need":"无","desc":"锌与稀硝酸","aq":false},{"rform":["Cu","HNO3"],"rcoef":[3,8],"pform":["Cu(NO3)2","NO","H2O"],"pcoef":[3,2,4],"pstate":["aq","",""],"need":"无","desc":"铜与稀硝酸(无色气体遇空气变红棕)","aq":false},{"rform":["Cu","H2SO4"],"rcoef":[1,2],"pform":["CuSO4","SO2","H2O"],"pcoef":[1,1,2],"pstate":["aq","",""],"need":"加热","desc":"铜与浓硫酸加热反应","aq":false},{"rform":["Ag","H2SO4"],"rcoef":[2,2],"pform":["Ag2SO4","SO2","H2O"],"pcoef":[1,2,2],"pstate":["s","",""],"need":"加热","desc":"银与浓硫酸加热反应","aq":false},{"rform":["Na","H2O"],"rcoef":[2,2],"pform":["NaOH","H2"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"钠与水剧烈反应(浮熔游响红)","aq":false},{"rform":["K","H2O"],"rcoef":[2,2],"pform":["KOH","H2"],"pcoef":[2,1],"pstate":["aq",""],"need":"无","desc":"钾与水反应更剧烈","aq":false},{"rform":["Ca","H2O"],"rcoef":[1,2],"pform":["Ca(OH)2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"钙与水反应","aq":false},{"rform":["Ba","H2O"],"rcoef":[1,2],"pform":["Ba(OH)2","H2"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"钡与水反应","aq":false},{"rform":["Fe","H2O"],"rcoef":[3,4],"pform":["Fe3O4","H2"],"pcoef":[1,4],"pstate":["s",""],"need":"高温","desc":"铁与高温水蒸气反应","aq":false},{"rform":["C","CuO"],"rcoef":[1,2],"pform":["Cu","CO2"],"pcoef":[2,1],"pstate":["s",""],"need":"高温","desc":"木炭还原氧化铜","aq":false},{"rform":["C","Fe2O3"],"rcoef":[3,2],"pform":["Fe","CO2"],"pcoef":[4,3],"pstate":["s",""],"need":"高温","desc":"碳还原氧化铁","aq":false},{"rform":["C","H2O"],"rcoef":[1,1],"pform":["CO","H2"],"pcoef":[1,1],"pstate":["",""],"need":"高温","desc":"高温水煤气反应","aq":false},{"rform":["Fe3O4","H2"],"rcoef":[1,4],"pform":["Fe","H2O"],"pcoef":[3,4],"pstate":["s",""],"need":"加热","desc":"氢气还原四氧化三铁","aq":false},{"rform":["Fe3O4","CO"],"rcoef":[1,4],"pform":["Fe","CO2"],"pcoef":[3,4],"pstate":["s",""],"need":"高温","desc":"一氧化碳还原四氧化三铁","aq":false},{"rform":["Ag2O","H2"],"rcoef":[1,1],"pform":["Ag","H2O"],"pcoef":[2,1],"pstate":["s",""],"need":"加热","desc":"氢气还原氧化银","aq":false},{"rform":["Ag2O","CO"],"rcoef":[1,1],"pform":["Ag","CO2"],"pcoef":[2,1],"pstate":["s",""],"need":"加热","desc":"一氧化碳还原氧化银","aq":false},{"rform":["Al","Fe2O3"],"rcoef":[2,1],"pform":["Al2O3","Fe"],"pcoef":[1,2],"pstate":["s","s"],"need":"高温","desc":"铝热反应(焊接钢轨)","aq":false},{"rform":["AgNO3","NH4Cl"],"rcoef":[1,1],"pform":["AgCl","NH4NO3"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"氯化银沉淀","aq":true},{"rform":["AgNO3","K2CO3"],"rcoef":[2,1],"pform":["Ag2CO3","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸银沉淀","aq":true},{"rform":["AgNO3","(NH4)2CO3"],"rcoef":[2,1],"pform":["Ag2CO3","NH4NO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸银沉淀","aq":true},{"rform":["AgNO3","Na2SO4"],"rcoef":[2,1],"pform":["Ag2SO4","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸银(微溶)析出","aq":true},{"rform":["AgNO3","K2SO4"],"rcoef":[2,1],"pform":["Ag2SO4","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸银(微溶)析出","aq":true},{"rform":["AgNO3","(NH4)2SO4"],"rcoef":[2,1],"pform":["Ag2SO4","NH4NO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸银(微溶)析出","aq":true},{"rform":["AgNO3","MgSO4"],"rcoef":[2,1],"pform":["Ag2SO4","Mg(NO3)2"],"pcoef":[1,1],"pstate":["s","aq"],"need":"无","desc":"硫酸银(微溶)析出","aq":true},{"rform":["AgNO3","Na2SO3"],"rcoef":[2,1],"pform":["Ag2SO3","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸银沉淀","aq":true},{"rform":["AgNO3","K2SO3"],"rcoef":[2,1],"pform":["Ag2SO3","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸银沉淀","aq":true},{"rform":["Ba(NO3)2","Na2SO4"],"rcoef":[1,1],"pform":["BaSO4","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["Ba(NO3)2","K2SO4"],"rcoef":[1,1],"pform":["BaSO4","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["Ba(NO3)2","Na2CO3"],"rcoef":[1,1],"pform":["BaCO3","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钡沉淀","aq":true},{"rform":["Ba(NO3)2","K2CO3"],"rcoef":[1,1],"pform":["BaCO3","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钡沉淀","aq":true},{"rform":["Ba(NO3)2","Na2SO3"],"rcoef":[1,1],"pform":["BaSO3","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸钡沉淀","aq":true},{"rform":["BaCl2","K2SO4"],"rcoef":[1,1],"pform":["BaSO4","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"硫酸钡沉淀","aq":true},{"rform":["BaCl2","K2CO3"],"rcoef":[1,1],"pform":["BaCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钡沉淀","aq":true},{"rform":["BaCl2","(NH4)2CO3"],"rcoef":[1,1],"pform":["BaCO3","NH4Cl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钡沉淀","aq":true},{"rform":["BaCl2","K2SO3"],"rcoef":[1,1],"pform":["BaSO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸钡沉淀","aq":true},{"rform":["Ca(NO3)2","Na2CO3"],"rcoef":[1,1],"pform":["CaCO3","NaNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钙沉淀","aq":true},{"rform":["Ca(NO3)2","K2CO3"],"rcoef":[1,1],"pform":["CaCO3","KNO3"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸钙沉淀","aq":true},{"rform":["CaCl2","K2SO3"],"rcoef":[1,1],"pform":["CaSO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸钙沉淀","aq":true},{"rform":["MgCl2","K2SO3"],"rcoef":[1,1],"pform":["MgSO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"亚硫酸镁(微溶)析出","aq":true},{"rform":["CuCl2","K2CO3"],"rcoef":[1,1],"pform":["CuCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸铜沉淀","aq":true},{"rform":["FeCl2","K2CO3"],"rcoef":[1,1],"pform":["FeCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸亚铁沉淀","aq":true},{"rform":["ZnCl2","K2CO3"],"rcoef":[1,1],"pform":["ZnCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸锌沉淀","aq":true},{"rform":["MnCl2","K2CO3"],"rcoef":[1,1],"pform":["MnCO3","KCl"],"pcoef":[1,2],"pstate":["s","aq"],"need":"无","desc":"碳酸锰沉淀","aq":true},{"rform":["Fe","FeCl3"],"rcoef":[1,2],"pform":["FeCl2"],"pcoef":[3],"pstate":["aq"],"need":"无","desc":"铁与氯化铁溶液(+/+3价归中)","aq":true},{"rform":["Fe","Fe2(SO4)3"],"rcoef":[1,1],"pform":["FeSO4"],"pcoef":[3],"pstate":["aq"],"need":"无","desc":"铁与硫酸铁溶液","aq":true},{"rform":["Cu","FeCl3"],"rcoef":[1,2],"pform":["CuCl2","FeCl2"],"pcoef":[1,2],"pstate":["aq","aq"],"need":"无","desc":"氯化铁腐蚀铜(电路板蚀刻)","aq":true},{"rform":["Fe(OH)2","O2","H2O"],"rcoef":[4,1,2],"pform":["Fe(OH)3"],"pcoef":[4],"pstate":["s"],"need":"无","desc":"氢氧化亚铁被氧化(白转灰绿转红褐)","aq":false},{"rform":["FeCl2","Cl2"],"rcoef":[2,1],"pform":["FeCl3"],"pcoef":[2],"pstate":["aq"],"need":"无","desc":"氯气氧化氯化亚铁","aq":true},{"rform":["(NH4)2CO3","CO2","H2O"],"rcoef":[1,1,1],"pform":["NH4HCO3"],"pcoef":[2],"pstate":["aq"],"need":"无","desc":"碳酸铵转化为碳酸氢铵","aq":true},{"rform":["Na2CO3","CO2","H2O"],"rcoef":[1,1,1],"pform":["NaHCO3"],"pcoef":[2],"pstate":["aq"],"need":"无","desc":"纯碱转化为小苏打","aq":true},{"rform":["NaHCO3"],"rcoef":[2],"pform":["Na2CO3","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"加热","desc":"小苏打受热分解","aq":false},{"rform":["NaHCO3","HCl"],"rcoef":[1,1],"pform":["NaCl","H2O","CO2"],"pcoef":[1,1,1],"pstate":["aq","",""],"need":"无","desc":"小苏打与盐酸","aq":false},{"rform":["NaHCO3","H2SO4"],"rcoef":[2,1],"pform":["Na2SO4","H2O","CO2"],"pcoef":[1,2,2],"pstate":["aq","",""],"need":"无","desc":"小苏打与硫酸","aq":false},{"rform":["NaHCO3","NaOH"],"rcoef":[1,1],"pform":["Na2CO3","H2O"],"pcoef":[1,1],"pstate":["aq",""],"need":"无","desc":"小苏打与烧碱","aq":true}];
+
+});
+</script>
+
+<script>
+__define('engine', function (module, require) {
+// engine.js —— 游戏逻辑层（从 chem_game.py 1:1 平移，纯函数，不碰界面）
+// 微信小游戏用 CommonJS：require / module.exports
+const REACTIONS = require('./reactions.js');
+
+// ---------- 常量 ----------
+const NO_CARD = '无', HEAT = '加热', HIGH_TEMP = '高温', ELECTROLYZE = '电解', FILTER_CARD = '过滤';
+const CARD_TYPES = [HEAT, HIGH_TEMP, ELECTROLYZE, FILTER_CARD];
+const AQ = 'aq', S = 's', NN = '';
+
+const INIT_CARD_POOL = ['NaCl', 'KCl', 'CaCO3', 'Fe2O3', 'Cu2S', 'MnO2', 'Al2O3',
+  'MgCO3', 'ZnS', 'BaCO3', 'Ag2O', 'NH4Cl', 'NaNO3', 'S', 'Cu2(OH)2CO3'];
+
+const SALT_POOL = [
+  'CaCl2', 'MgCl2', 'BaCl2', 'FeCl2', 'FeCl3', 'CuCl2', 'ZnCl2', 'MnCl2', 'AgCl',
+  'KNO3', 'Ca(NO3)2', 'Mg(NO3)2', 'Ba(NO3)2', 'Fe(NO3)2', 'Fe(NO3)3',
+  'Cu(NO3)2', 'Zn(NO3)2', 'Mn(NO3)2', 'AgNO3', 'NH4NO3',
+  'Na2SO4', 'K2SO4', 'CaSO4', 'MgSO4', 'BaSO4', 'FeSO4', 'Fe2(SO4)3',
+  'CuSO4', 'ZnSO4', 'MnSO4', 'Ag2SO4', '(NH4)2SO4',
+  'Na2CO3', 'K2CO3', 'FeCO3', 'CuCO3', 'ZnCO3', 'MnCO3', '(NH4)2CO3', 'Ag2CO3',
+  'Na2SO3', 'K2SO3', 'CaSO3', 'MgSO3', 'BaSO3',
+];
+
+const FREE_STUFF = ['H2O', 'O2', 'N2'];
+
+const NO_DISSOLVE = new Set(['H2O', 'O2', 'N2', 'H2', 'Cl2', 'C', 'CO', 'CO2', 'SO2', 'SO3',
+  'NH3', 'HCl', 'H2SO4', 'HNO3', 'NO', 'NO2', 'S', 'Na2O', 'K2O',
+  'Na', 'K', 'Mg', 'Ca', 'Ba', 'Fe', 'Cu', 'Zn', 'Mn', 'Ag', 'Al',
+  'CaCO3', 'MgCO3', 'BaCO3', 'FeCO3', 'CuCO3', 'ZnCO3', 'MnCO3',
+  'Ag2CO3', 'AgCl', 'Ag2SO4', 'Ag2SO3', 'BaSO4', 'BaSO3',
+  'CaSO3', 'MgSO3', 'CaSO4',
+  'Mg(OH)2', 'Fe(OH)2', 'Fe(OH)3', 'Cu(OH)2', 'Mn(OH)2',
+  'Zn(OH)2', 'Al(OH)3',
+  'FeO', 'Fe3O4', 'CuO', 'ZnO', 'Fe2O3', 'Al2O3', 'MgO', 'CaO',
+  'BaO', 'Ag2O', 'Cu2(OH)2CO3']);
+
+// ---------- 玩家数据 ----------
+function newPlayer(pid) {
+  return {
+    id: pid,
+    targets: [],        // 待合成的5个目标
+    collected: [],      // 已收集
+    cards: { [HEAT]: 0, [HIGH_TEMP]: 0, [ELECTROLYZE]: 0, [FILTER_CARD]: 0 },
+    inv: [],            // [{formula, count, state, wet}]
+    finished: false,
+    rank: 0,
+  };
+}
+
+function findSub(p, formula) {
+  for (let i = 0; i < p.inv.length; i++) {
+    if (p.inv[i].formula === formula) return i;
+  }
+  return -1;
+}
+
+function findSubState(p, formula, state) {
+  for (let i = 0; i < p.inv.length; i++) {
+    if (p.inv[i].formula === formula && p.inv[i].state === state) return i;
+  }
+  return -1;
+}
+
+function addSub(p, formula, count, state, wet) {
+  state = state === undefined ? NN : state;
+  wet = wet === undefined ? false : wet;
+  const i = findSub(p, formula);
+  if (i >= 0) {
+    p.inv[i].count += count;
+    p.inv[i].state = state;
+    p.inv[i].wet = wet;
+  } else {
+    p.inv.push({ formula: formula, count: count, state: state, wet: wet });
+  }
+}
+
+function removeSub(p, formula, count) {
+  const i = findSub(p, formula);
+  if (i >= 0) {
+    p.inv[i].count -= count;
+    if (p.inv[i].count <= 0) p.inv.splice(i, 1);
+  }
+}
+
+function stateStr(st) {
+  return st === AQ ? '(aq)' : (st === S ? '(s)' : '');
+}
+
+// ---------- 随机工具 ----------
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+// ---------- 游戏逻辑（无界面）----------
+function assignTargets(p) {
+  const pool = SALT_POOL.slice();
+  shuffle(pool);
+  p.targets = pool.slice(0, 5);
+}
+
+function drawCard(p) {
+  const f = INIT_CARD_POOL[Math.floor(Math.random() * INIT_CARD_POOL.length)];
+  addSub(p, f, 1);
+  return ['抽到初始物质卡: ' + f, true];
+}
+
+function drawReactionCard(p) {
+  const t = CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)];
+  p.cards[t] += 1;
+  return ['抽到反应卡: ' + t, true];
+}
+
+function doDissolve(p, formula) {
+  const i = findSub(p, formula);
+  if (i < 0) return ['库存里没有 ' + formula, false];
+  if (NO_DISSOLVE.has(formula)) return [formula + ' 不溶于水(或遇水反应), 无法溶解', false];
+  const it = p.inv[i];
+  if (it.state === AQ) return [formula + ' 已经是溶液(aq), 无需溶解', false];
+  const h = findSub(p, 'H2O');
+  if (h < 0 || p.inv[h].count < 1) return ['没有足够的 H2O, 无法溶解', false];
+  it.state = AQ;
+  it.wet = false;
+  p.inv[h].count -= 1;
+  if (p.inv[h].count <= 0) p.inv.splice(h, 1);
+  return [formula + ' 溶解为 (aq) 溶液 (消耗 1 H2O)', true];
+}
+
+function doEvaporate(p, formula) {
+  const i = findSub(p, formula);
+  if (i < 0 || p.inv[i].state !== AQ) return [formula + ' 不是(aq)溶液状态, 无法蒸发', false];
+  if (p.cards[HEAT] <= 0) return ['无加热卡', false];
+  p.cards[HEAT] -= 1;
+  p.inv[i].state = S;
+  p.inv[i].wet = false;
+  addSub(p, 'H2O', 1);
+  return [formula + ' 蒸发得到固体(s) + 回收 1 H2O', true];
+}
+
+function doFilter(p, formula) {
+  const i = findSub(p, formula);
+  if (i < 0 || p.inv[i].state !== S || !p.inv[i].wet) return [formula + ' 不是湿固体, 无法过滤', false];
+  if (p.cards[FILTER_CARD] <= 0) return ['无过滤卡', false];
+  p.cards[FILTER_CARD] -= 1;
+  p.inv[i].wet = false;
+  return [formula + ' 过滤得到干燥固体(s)', true];
+}
+
+// req: {formula: 玩家输入数量}
+function doReaction(p, req) {
+  // 过滤掉数量<=0的
+  const r2 = {};
+  for (const k in req) if (req[k] > 0) r2[k] = req[k];
+  const keys = Object.keys(r2);
+  if (keys.length === 0) return ['未选择任何反应物', false];
+
+  const userSet = {};
+  keys.forEach(k => userSet[k] = 1);
+
+  // 找反应物集合完全一致的反应
+  let matched = null;
+  for (const r of REACTIONS) {
+    if (r.rform.length !== keys.length) continue;
+    let ok = true;
+    for (const f of r.rform) if (!userSet[f]) { ok = false; break; }
+    if (ok) { matched = r; break; }
+  }
+  if (!matched) {
+    return ['未找到匹配反应式：反应物集合需与反应库中某条反应完全一致。', false];
+  }
+  const r = matched;
+
+  // 溶液反应：不在 NO_DISSOLVE 里的反应物必须处于 aq 状态
+  if (r.aq) {
+    for (const f of r.rform) {
+      if (!NO_DISSOLVE.has(f)) {
+        if (findSubState(p, f, AQ) < 0) {
+          return ['需要先把 ' + f + ' 溶解(aq)再进行溶液反应', false];
+        }
+      }
+    }
+  }
+
+  // 反应卡检查
+  if (r.need !== NO_CARD && p.cards[r.need] <= 0) {
+    return ['该反应需要【' + r.need + '】卡, 但你没有', false];
+  }
+
+  // 倍数 k 以玩家输入数量为准, 并受库存约束
+  let k = null;
+  for (let i = 0; i < r.rform.length; i++) {
+    const f = r.rform[i], coef = r.rcoef[i];
+    const idx = findSub(p, f);
+    if (idx < 0) return ['缺少反应物 ' + f + ', 无法反应', false];
+    const have = p.inv[idx].count;
+    const usable = Math.min(r2[f], have);
+    const times = Math.floor(usable / coef);
+    if (times < 1) {
+      return [f + ' 数量不足: 该反应至少需要 ' + coef + ' 个(你有 ' + have + ', 输入 ' + r2[f] + ')', false];
+    }
+    k = (k === null) ? times : Math.min(k, times);
+  }
+
+  // 执行
+  if (r.need !== NO_CARD) p.cards[r.need] -= 1;
+  for (let i = 0; i < r.rform.length; i++) {
+    removeSub(p, r.rform[i], r.rcoef[i] * k);
+  }
+  let anyAq = false;
+  for (const st of r.pstate) if (st === AQ) anyAq = true;
+  const products = [];
+  for (let i = 0; i < r.pform.length; i++) {
+    const f = r.pform[i], coef = r.pcoef[i], st = r.pstate[i];
+    const wet = (st === S && anyAq);
+    addSub(p, f, coef * k, st, wet);
+    products.push(f + stateStr(st) + ' x' + (coef * k));
+  }
+  const cardNote = r.need !== NO_CARD ? ' (消耗1张' + r.need + '卡)' : '';
+  return ['[反应成功] ' + r.desc + cardNote + ' 倍数x' + k + '\n生成: ' + products.join('  '), true];
+}
+
+function checkCollect(p) {
+  const copy = p.targets.slice();
+  for (const t of copy) {
+    const i = findSub(p, t);
+    if (i >= 0) {
+      const it = p.inv[i];
+      if (it.state === S && it.wet) continue; // 湿固体不算
+      p.targets.splice(p.targets.indexOf(t), 1);
+      p.collected.push(t);
+      if (p.collected.length >= 5 && !p.finished) p.finished = true;
+      return t;
+    }
+  }
+  return null;
+}
+
+// 方程式（给界面显示配比用）
+function equation(r) {
+  const left = r.rform.map((f, i) => (r.rcoef[i] === 1 ? '' : r.rcoef[i]) + f).join(' + ');
+  const right = r.pform.map((f, i) => (r.pcoef[i] === 1 ? '' : r.pcoef[i]) + f).join(' + ');
+  let s = left + ' → ' + right;
+  if (r.need && r.need !== NO_CARD) s += '  [' + r.need + ']';
+  return s;
+}
+
+module.exports = {
+  REACTIONS, NO_CARD, HEAT, HIGH_TEMP, ELECTROLYZE, FILTER_CARD, CARD_TYPES,
+  AQ, S, NN, INIT_CARD_POOL, SALT_POOL, FREE_STUFF, NO_DISSOLVE,
+  newPlayer, findSub, findSubState, addSub, removeSub, stateStr,
+  assignTargets, drawCard, drawReactionCard,
+  doDissolve, doEvaporate, doFilter, doReaction, checkCollect, equation,
+};
+
+});
+</script>
+
+<script>
+__define('game', function (module, require) {
+// game.js —— 微信小游戏入口（完整版 + 安全区适配）
+// 规则与 chem_game.py 一致：手牌库存 + 溶解/蒸发/过滤 + 反应卡 + 5 个目标盐
+const E = require('./engine.js');
+
+// ---------- 画布 ----------
+const sys = wx.getSystemInfoSync();
+const dpr = sys.pixelRatio || 1;
+const W = sys.windowWidth;
+const H = sys.windowHeight;
+const canvas = wx.createCanvas();
+canvas.width = W * dpr;
+canvas.height = H * dpr;
+const ctx = canvas.getContext('2d');
+ctx.scale(dpr, dpr);
+
+// ---------- 安全区（刘海/状态栏/手势条）----------
+const safe = sys.safeArea || { top: (sys.statusBarHeight || 0), bottom: H, left: 0, right: W };
+const safeTop = Math.max(0, Math.min(safe.top || 0, H * 0.22));
+const safeBottom = Math.max(0, H - (safe.bottom || H));
+
+// ---------- 布局（绘制与点击共用同一套，横屏 960x540）----------
+//  ┌───────────────────────────┬──────────────────────┐
+//  │ 顶栏：回合 / 目标 / 收集    │                      │
+//  ├───────────────────────────┼──────────────────────┤
+//  │ 左栏：库存列表（可滚动）    │ 右栏：反应卡条        │
+//  │                            │      反应配比面板     │
+//  │                            │      新手提示 / 日志  │
+//  ├───────────────────────────┴──────────────────────┤
+//  │ 底部动作栏：6 个按钮一排                            │
+//  └──────────────────────────────────────────────────┘
+const TOP_H = 46, CARD_H = 36, ACT_H = 56, ROW_H = 44;
+const top0 = safeTop;                           // 顶部栏起点（避开刘海）
+const contentTop = top0 + TOP_H;                // 内容区顶
+const actBottom = H - safeBottom;               // 底部动作栏底（避开手势条）
+const actTop = actBottom - ACT_H;               // 底部动作栏顶
+const contentBottom = actTop;                   // 内容区底
+const LW = Math.round(W * 0.54);                // 左栏宽（库存）
+const RX = LW + 16, RW = W - LW - 32;           // 右栏反应面板内区
+const listTop = contentTop;                     // 库存列表顶
+const listBottom = contentBottom;               // 库存列表底
+const listH = Math.max(0, listBottom - listTop);
+const cardTop = contentTop;                     // 反应卡条顶（右栏）
+const reacTop = cardTop + CARD_H;               // 反应面板顶（右栏）
+function qtyRects() {
+  const qy = reacTop + 18;
+  return {
+    minus: { x: RX, y: qy, w: 44, h: 38 },
+    plus: { x: RX + 100, y: qy, w: 44, h: 38 },
+    add: { x: RX + 152, y: qy, w: RW - 152, h: 38 },
+  };
+}
+function reacBtnRects() {
+  const ey = reacTop + 96, half = (RW - 8) / 2;
+  return {
+    exec: { x: RX, y: ey, w: half, h: 44 },
+    clear: { x: RX + half + 8, y: ey, w: half, h: 44 },
+  };
+}
+
+// ---------- 状态 ----------
+let phase = 'start';      // start | play | over
+let startN = 1;
+let players = [];
+let current = 0;
+let roundNo = 1;
+let req = {};
+let actionUsed = false;
+let qty = 1;
+let selIdx = -1;
+let invScroll = 0;
+let logLines = [''];
+
+let touchX0 = 0, touchY0 = 0, scroll0 = 0, moved = false;
+
+// 回合结束提示：不阻塞，动作做完立刻切给下一位，顶部飘一条提示后自动消失
+let noticeText = '', noticeAt = 0;
+const NOTICE_MS = 1200;
+
+// 新手引导：每位玩家成功做出一次「反应」后就永久不再提示（按玩家 id 记）
+const tutDone = {};
+const tutCardDone = {};      // 是否已经抽过卡（第二课的完成标记）
+
+function cur() { return players[current]; }
+function log(msg) {
+  logLines.push(msg);
+  if (logLines.length > 60) logLines.shift();
+}
+
+// ---------- 文字/绘制工具 ----------
+function fit(text, maxW, font) {
+  ctx.font = font;
+  if (ctx.measureText(text).width <= maxW) return text;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+function textIn(x, y, w, text, font, color, align) {
+  ctx.font = font; ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = align || 'left';
+  const px = align === 'center' ? x + w / 2 : (align === 'right' ? x + w : x);
+  ctx.fillText(fit(text, w, font), px, y);
+  ctx.textAlign = 'left';
+}
+function wrapAll(text, maxW, font) {
+  ctx.font = font;
+  const lines = []; let curLine = '';
+  for (const ch of text) {
+    if (ch === '\n') { lines.push(curLine); curLine = ''; continue; }
+    if (ctx.measureText(curLine + ch).width > maxW && curLine) { lines.push(curLine); curLine = ch; }
+    else curLine += ch;
+  }
+  if (curLine) lines.push(curLine);
+  return lines;
+}
+function drawWrapped(text, x, y, maxW, lineH, maxLines, font, color) {
+  const all = wrapAll(text, maxW, font);
+  let lines = all.slice(0, maxLines);
+  if (all.length > maxLines) lines[maxLines - 1] = fit(lines[maxLines - 1] + '…', maxW, font);
+  ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, y + i * lineH);
+  return lines.length;
+}
+// 圆角矩形路径（不用 ctx.roundRect，兼容微信小游戏 canvas）
+function rr(x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function button(x, y, w, h, label, bg, fg, enabled, font) {
+  rr(x, y, w, h, Math.min(14, h / 2));
+  ctx.fillStyle = enabled === false ? '#cbd5e1' : bg;
+  ctx.fill();
+  textIn(x, y + h / 2, w, label, font || '15px sans-serif', enabled === false ? '#94a3b8' : fg, 'center');
+}
+function hit(x, y, r) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+
+// ---------- 开始界面 ----------
+function startRects() {
+  const cy = Math.round(H * 0.46);
+  return {
+    minus: { x: W / 2 - 100, y: cy, w: 52, h: 52 },
+    plus: { x: W / 2 + 48, y: cy, w: 52, h: 52 },
+    start: { x: W / 2 - 110, y: cy + 76, w: 220, h: 56 },
+  };
+}
+function newGame(n) {
+  players = [];
+  for (let i = 1; i <= n; i++) {
+    const p = E.newPlayer(i);
+    E.assignTargets(p);
+    for (const f of E.FREE_STUFF) E.addSub(p, f, 99);
+    p.cards['电解'] += 1;      // 新手体验卡：第一回合就能真正电解一次，不用先花一个回合抽卡
+    players.push(p);
+  }
+  current = 0; roundNo = 1; req = {}; actionUsed = false; selIdx = -1; invScroll = 0;
+  qty = 1; logLines = [];
+  for (const k in tutDone) delete tutDone[k];      // 新一局重新教一次
+  for (const k in tutCardDone) delete tutCardDone[k];
+  phase = 'play';
+  log('游戏开始! 每回合每人一个动作, 合成齐 5 个目标盐即获胜。');
+  log('你的目标: ' + cur().targets.join('  '));
+  log('初始赠送 H2O / O2 / N2 各 99 个。');
+  log('另赠送 1 张【电解】卡，可电解 2 个水。');
+}
+
+// ---------- 动作 ----------
+function doAction(fn) {
+  if (actionUsed) { scheduleEnd('本回合已行动，自动结束'); return null; }
+  const r = fn();
+  log('P' + cur().id + ': ' + r[0]);
+  if (r[1]) {
+    actionUsed = true;
+    if (selIdx >= cur().inv.length) selIdx = cur().inv.length - 1;
+    const t = E.checkCollect(cur());
+    if (t) {
+      log('*** P' + cur().id + ' 合成出目标盐: ' + t + ' (已收集 ' + cur().collected.length + '/5) ***');
+      if (cur().finished) log('######## P' + cur().id + ' 完成全部目标! ########');
+    }
+    scheduleEnd(r[0]);                                  // 成功后自动结束回合
+  }
+  return r;
+}
+
+// 结束回合：立刻切人，同时顶部飘一条提示（不阻塞操作）
+function scheduleEnd(text) {
+  noticeText = text || '本回合结束';
+  noticeAt = Date.now();
+  endTurn();
+}
+function addReactant() {
+  if (selIdx < 0 || selIdx >= cur().inv.length) { log('请先在库存中点选一种物质'); return; }
+  const f = cur().inv[selIdx].formula;
+  req[f] = qty;
+  log('已加入配比: ' + f + ' x' + qty);
+}
+function endTurn() {
+  actionUsed = false; req = {}; selIdx = -1;
+  for (let i = 0; i < players.length; i++) {
+    current = (current + 1) % players.length;
+    if (!cur().finished) {
+      if (current === 0) roundNo++;
+      log('— 轮到 P' + cur().id + ' —');
+      return;
+    }
+  }
+  phase = 'over';
+  const ranked = players.filter(p => p.finished);
+  ranked.forEach((p, i) => { p.rank = i + 1; });
+  log('==== 游戏结束 ====');
+  ranked.forEach(p => log('第' + p.rank + '名 P' + p.id + ': ' + p.collected.join(' ')));
+}
+
+// ---------- 绘制：开始 ----------
+function drawStart() {
+  ctx.fillStyle = '#f4f1e8'; ctx.fillRect(0, 0, W, H);
+  textIn(0, H * 0.17, W, '⚗️ 化学合成回合制游戏', '32px sans-serif', '#2f6f4f', 'center');
+  textIn(0, H * 0.17 + 46, W, '合成齐自己的 5 个目标盐即可获胜', '16px sans-serif', '#555', 'center');
+  const r = startRects();
+  button(r.minus.x, r.minus.y, 52, 52, '−', '#e2e8e4', '#333', true, '30px sans-serif');
+  button(r.plus.x, r.plus.y, 52, 52, '+', '#e2e8e4', '#333', true, '30px sans-serif');
+  textIn(W / 2 - 44, r.minus.y + 26, 88, startN + ' 人', '22px sans-serif', '#222', 'center');
+  button(r.start.x, r.start.y, r.start.w, r.start.h, '开始游戏', '#2f6f4f', '#fff', true, '20px sans-serif');
+  textIn(0, r.start.y + r.start.h + 26, W, '玩家人数 1-6（单人也能玩）', '13px sans-serif', '#888', 'center');
+}
+
+// ---------- 绘制：反应卡条 ----------
+// 引擎里每位玩家有 cards = {加热:n, 高温:n, 电解:n, 过滤:n}，
+// 之前界面从不读取它，导致玩家看不到自己有几张卡。这里补一条常驻显示。
+function drawCardStrip(p) {
+  ctx.fillStyle = '#fffbeb'; ctx.fillRect(LW, cardTop, W - LW, CARD_H);
+  ctx.strokeStyle = '#f0dfb4'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(LW, cardTop + CARD_H - 0.5); ctx.lineTo(W, cardTop + CARD_H - 0.5); ctx.stroke();
+
+  const types = E.CARD_TYPES;
+  const pad = 8, gap = 5;
+  const pw = (W - LW - pad * 2 - gap * (types.length - 1)) / types.length;
+  for (let i = 0; i < types.length; i++) {
+    const t = types[i];
+    const n = (p.cards && p.cards[t]) || 0;
+    const x = LW + pad + i * (pw + gap);
+    rr(x, cardTop + 5, pw, CARD_H - 10, 8);
+    ctx.fillStyle = n > 0 ? '#fcd34d' : '#f1f5f9';
+    ctx.fill();
+    if (n > 0) { rr(x + 6, cardTop + 12, 3, CARD_H - 24, 1.5); ctx.fillStyle = '#b45309'; ctx.fill(); }
+    textIn(x, cardTop + CARD_H / 2, pw, t + '×' + n, '13px sans-serif', n > 0 ? '#78350f' : '#9aa4b2', 'center');
+  }
+}
+
+// ---------- 绘制：主界面 ----------
+function drawPlay() {
+  const p = cur();
+  ctx.fillStyle = '#f4f6f8'; ctx.fillRect(0, 0, W, H);
+
+  // 顶部栏（含安全区）：回合 | 目标 | 收集进度
+  ctx.fillStyle = '#1f2937'; ctx.fillRect(0, 0, W, top0 + TOP_H);
+  textIn(14, top0 + TOP_H / 2, 220,
+    '第' + roundNo + '回合 · P' + p.id + (actionUsed ? ' · 已行动' : ''), '16px sans-serif', '#fff', 'left');
+  textIn(240, top0 + TOP_H / 2, W - 240 - 122,
+    '目标: ' + (p.targets.join('  ') || '(已完成)'), '13px sans-serif', '#fde68a', 'left');
+  textIn(W - 122, top0 + TOP_H / 2, 108, '已收集 ' + p.collected.length + '/5', '14px sans-serif', '#7ee787', 'right');
+
+  // 左栏：库存列表（两列网格，可上下滑动）
+  const inv = p.inv;
+  const colW = LW / 2;
+  const maxScroll = Math.max(0, Math.ceil(inv.length / 2) * ROW_H - listH);
+  if (invScroll > maxScroll) invScroll = maxScroll;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, listTop, LW, listH); ctx.clip();
+  for (let i = 0; i < inv.length; i++) {
+    const col = i % 2, row = (i / 2) | 0;
+    const x0 = col * colW;
+    const y = listTop + row * ROW_H - invScroll;
+    if (y + ROW_H < listTop || y > listBottom) continue;
+    const it = inv[i];
+    const isSel = i === selIdx;
+    const hasReq = !!req[it.formula];
+    ctx.fillStyle = row % 2 ? '#eef1f4' : '#ffffff';
+    ctx.fillRect(x0, y, colW, ROW_H - 1);
+    if (isSel) { rr(x0 + 4, y + 3, colW - 8, ROW_H - 8, 10); ctx.fillStyle = '#dcfce7'; ctx.fill(); }
+    if (hasReq) { rr(x0 + 2, y + 8, 4, ROW_H - 17, 2); ctx.fillStyle = '#2563eb'; ctx.fill(); }
+    const name = it.formula + ' ' + E.stateStr(it.state) + (it.wet ? '[湿]' : '');
+    textIn(x0 + 12, hasReq ? y + 16 : y + ROW_H / 2, colW - 78, name, '15px sans-serif', isSel ? '#166534' : '#1f2937', 'left');
+    if (hasReq) textIn(x0 + 12, y + 33, colW - 78, '配比 ×' + req[it.formula], '11px sans-serif', '#2563eb', 'left');
+    textIn(x0 + colW - 62, y + ROW_H / 2, 52, 'x' + it.count, '14px sans-serif', isSel ? '#166534' : '#334155', 'right');
+  }
+  ctx.restore();
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(colW, listTop, 1, listH);
+  if (inv.length === 0) textIn(0, listTop + listH / 2, LW, '库存为空，去抽卡吧', '14px sans-serif', '#94a3b8', 'center');
+
+  // 左右栏分隔线
+  ctx.fillStyle = '#dbe2ea'; ctx.fillRect(LW, contentTop, 2, contentBottom - contentTop);
+
+  // 右栏顶部：反应卡条（加热/高温/电解/过滤 各几张）
+  drawCardStrip(p);
+
+  // 右栏主体：反应配比面板（圆角卡片）
+  const rx = LW, rw = W - LW;
+  ctx.fillStyle = '#eef2f6'; ctx.fillRect(rx, reacTop, rw, contentBottom - reacTop);
+  rr(rx + 8, reacTop + 6, rw - 16, contentBottom - reacTop - 12, 16);
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+
+  const qr = qtyRects();
+  button(qr.minus.x, qr.minus.y, qr.minus.w, qr.minus.h, '−', '#e2e8f0', '#334155', true, '24px sans-serif');
+  textIn(qr.minus.x + qr.minus.w, qr.minus.y + qr.minus.h / 2, qr.plus.x - qr.minus.x - qr.minus.w, '' + qty, '18px sans-serif', '#111', 'center');
+  button(qr.plus.x, qr.plus.y, qr.plus.w, qr.plus.h, '+', '#e2e8f0', '#334155', true, '24px sans-serif');
+  button(qr.add.x, qr.add.y, qr.add.w, qr.add.h, '加入所选 →', '#2563eb', '#fff', true, '16px sans-serif');
+
+  const reqStr = Object.keys(req).map(f => f + ' x' + req[f]).join('  +  ');
+  textIn(RX, reacTop + 76, RW, '配比: ' + (reqStr || '(空)'), '14px sans-serif', '#334155', 'left');
+
+  const br = reacBtnRects();
+  button(br.exec.x, br.exec.y, br.exec.w, br.exec.h, '执行反应', '#16a34a', '#fff', !actionUsed, '17px sans-serif');
+  button(br.clear.x, br.clear.y, br.clear.w, br.clear.h, '清空', '#e5e7eb', '#334155', true, '16px sans-serif');
+
+  // 新手提示（三步 / 第二课），画在右栏面板下半区
+  drawTut();
+  drawTut2();
+
+  // 日志：有一屏空白就多显示几行，底对齐
+  drawLogs(needTut() || needTut2() ? reacTop + 276 : reacTop + 168, contentBottom - 14);
+
+  // 底部动作栏：6 个按钮一排，避开手势条
+  ctx.fillStyle = '#e9edf2'; ctx.fillRect(0, actTop, W, actBottom - actTop);
+  ctx.fillStyle = '#d7dee6'; ctx.fillRect(0, actTop, W, 1);
+  const bw = W / 6;
+  const labels = ['抽物质卡', '抽反应卡', '溶解所选', '蒸发所选', '过滤所选', '结束回合'];
+  for (let i = 0; i < labels.length; i++) {
+    button(i * bw + 5, actTop + 7, bw - 10, ACT_H - 14, labels[i], i === 5 ? '#b45309' : '#334155', '#fff', true, '16px sans-serif');
+  }
+
+  // 回合结束提示条（飘一下就消失，不挡操作）
+  drawNotice();
+}
+
+// ---------- 日志 ----------
+function drawLogs(yTop, yBottom) {
+  const lineH = 18;
+  if (yBottom - yTop < lineH) return;
+  const maxN = Math.floor((yBottom - yTop) / lineH);
+  const lines = logLines.filter(s => s).slice(-maxN);
+  const startY = yBottom - lines.length * lineH + lineH / 2;
+  for (let i = 0; i < lines.length; i++) {
+    const isLast = i === lines.length - 1;
+    textIn(RX, startY + i * lineH, RW, lines[i], '11px sans-serif', isLast ? '#475569' : '#94a3b8', 'left');
+  }
+}
+
+// ---------- 绘制：新手三步 ----------
+// 只在该玩家还没成功合成过东西时出现，且最多管到第 2 回合
+// 「回合之后没有提示」= 做出第一次反应、或过了第 2 回合，就彻底不再显示
+function needTut() {
+  return phase === 'play' && !tutDone[cur().id] && roundNo <= 2;
+}
+
+function drawTut() {
+  if (!needTut()) return;
+  const p = cur();
+  const bw = RW, bh = 100;
+  const x0 = RX, by = reacTop + 168;
+
+  rr(x0, by, bw, bh, 14);
+  ctx.fillStyle = 'rgba(255,251,235,0.97)'; ctx.fill();
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5;
+  rr(x0 + 0.75, by + 0.75, bw - 1.5, bh - 1.5, 14); ctx.stroke();
+  ctx.lineWidth = 1;
+
+  const step1 = selIdx >= 0;
+  const step2 = Object.keys(req).length > 0;
+  const onWater = selIdx >= 0 && p.inv[selIdx] && p.inv[selIdx].formula === 'H2O';
+  // 选中水但数量还不到 2 → 第二行直接改成「点 + 加到 2」，这是新手最容易卡住的一步
+  let line2 = '② 点「加入所选 →」放进配比';
+  let c2 = step2 ? '#d6c7a8' : '#78350f';
+  if (!step2 && onWater && qty < 2) {
+    line2 = '② 数量是 ' + qty + '，点 ⊕ 加到 2';
+    c2 = '#b91c1c';
+  }
+
+  textIn(x0 + 12, by + 18, bw - 24, '新手三步 · 已赠送 1 张电解卡', '12px sans-serif', '#92400e', 'left');
+  textIn(x0 + 12, by + 41, bw - 24, '① 点选库存里的 H₂O（第一行）',
+    '12px sans-serif', step1 ? '#d6c7a8' : '#78350f', 'left');
+  textIn(x0 + 12, by + 62, bw - 24, line2, '12px sans-serif', c2, 'left');
+  textIn(x0 + 12, by + 83, bw - 24, '③ 点「执行反应」→ 电解出 H₂ + O₂',
+    '12px sans-serif', '#92400e', 'left');
+}
+
+// 第二课：第一次反应做成之后，教他去抽卡补弹药（抽过一次就不再出现）
+function needTut2() {
+  return phase === 'play' && !!tutDone[cur().id] && !tutCardDone[cur().id];
+}
+
+function drawTut2() {
+  if (!needTut2()) return;
+  const bw = RW, bh = 82;
+  const x0 = RX, by = reacTop + 168;
+
+  rr(x0, by, bw, bh, 14);
+  ctx.fillStyle = 'rgba(240,249,255,0.97)'; ctx.fill();
+  ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = 1.5;
+  rr(x0 + 0.75, by + 0.75, bw - 1.5, bh - 1.5, 14); ctx.stroke();
+  ctx.lineWidth = 1;
+
+  textIn(x0 + 12, by + 18, bw - 24, '下一步 · 补充弹药', '12px sans-serif', '#075985', 'left');
+  textIn(x0 + 12, by + 41, bw - 24, '① 点下方「抽物质卡」拿新原料', '12px sans-serif', '#0c4a6e', 'left');
+  textIn(x0 + 12, by + 63, bw - 24, '② 点「抽反应卡」拿 加热 / 电解 等卡', '12px sans-serif', '#0c4a6e', 'left');
+}
+
+// ---------- 绘制：回合结束提示条 ----------
+function drawNotice() {
+  const age = Date.now() - noticeAt;
+  if (!noticeAt || age > NOTICE_MS) return;
+  const fade = age > NOTICE_MS - 320 ? (NOTICE_MS - age) / 320 : 1;
+  const font = '13px sans-serif';
+  let body = noticeText || '';
+  if (body.indexOf('回合结束') >= 0) body = '';      // 本身就写着回合结束，别叠成两句
+  if (body.indexOf('[反应成功]') >= 0) body = '反应成功';   // 服务器那句太长，压成短句
+  if (body.length > 20) body = '';                    // 太长会截成省略号，干脆只报回合结束
+  const label = body ? '回合结束 · ' + body : '回合结束';
+  ctx.font = font;
+  const bw = Math.min(LW - 20, ctx.measureText(label).width + 48);
+  const bh = 34, bx = (LW - bw) / 2, by = contentBottom - bh - 20;   // 贴左栏库存底部居中
+  ctx.globalAlpha = fade;
+  rr(bx, by, bw, bh, bh / 2);
+  ctx.fillStyle = 'rgba(22,101,52,0.95)'; ctx.fill();
+  textIn(bx + 10, by + bh / 2, bw - 20, label, font, '#ffffff', 'center');
+  ctx.globalAlpha = 1;
+}
+
+// ---------- 绘制：结算 ----------
+function drawOver() {
+  ctx.fillStyle = '#f4f1e8'; ctx.fillRect(0, 0, W, H);
+  textIn(0, H * 0.17, W, '🎉 游戏结束', '32px sans-serif', '#2f6f4f', 'center');
+  const ranked = players.filter(p => p.finished);
+  let yy = H * 0.30;
+  ranked.forEach(p => {
+    textIn(0, yy, W, '第' + p.rank + '名  P' + p.id + ': ' + p.collected.join(' '), '16px sans-serif', '#333', 'center');
+    yy += 32;
+  });
+  if (!ranked.length) textIn(0, yy, W, '本局无人完成全部目标', '16px sans-serif', '#333', 'center');
+  overBtn = { x: W / 2 - 100, y: H * 0.70, w: 200, h: 54 };
+  button(overBtn.x, overBtn.y, overBtn.w, overBtn.h, '再玩一次', '#2f6f4f', '#fff', true, '20px sans-serif');
+}
+let overBtn = { x: 0, y: 0, w: 0, h: 0 };
+
+// ---------- 触摸 ----------
+wx.onTouchStart((e) => {
+  const t = e.touches[0];
+  touchX0 = t.x; touchY0 = t.y; scroll0 = invScroll; moved = false;
+});
+wx.onTouchMove((e) => {
+  if (phase !== 'play') return;
+  const t = e.touches[0];
+  const dy = t.y - touchY0;
+  if (Math.abs(dy) > 6) moved = true;
+  if (!moved) return;
+  if (touchX0 < LW && touchY0 >= listTop && touchY0 <= listBottom) {
+    const inv = cur().inv;
+    const maxScroll = Math.max(0, Math.ceil(inv.length / 2) * ROW_H - listH);
+    invScroll = Math.max(0, Math.min(maxScroll, scroll0 - dy));
+  }
+});
+wx.onTouchEnd((e) => {
+  if (moved) return;
+  const t = e.changedTouches[0], x = t.x, y = t.y;
+
+  if (phase === 'start') {
+    const r = startRects();
+    if (hit(x, y, r.minus)) { startN = Math.max(1, startN - 1); return; }
+    if (hit(x, y, r.plus)) { startN = Math.min(6, startN + 1); return; }
+    if (hit(x, y, r.start)) { newGame(startN); return; }
+    return;
+  }
+  if (phase === 'over') {
+    if (hit(x, y, overBtn)) phase = 'start';
+    return;
+  }
+
+  // play
+  const p = cur();
+  // 左栏：库存列表（两列网格，按列取整）
+  if (x < LW && y >= listTop && y <= listBottom) {
+    const col = x < LW / 2 ? 0 : 1;
+    const row = Math.floor((y - listTop + invScroll) / ROW_H);
+    const idx = row * 2 + col;
+    if (idx >= 0 && idx < p.inv.length) selIdx = idx;
+    return;
+  }
+  // 右栏：反应面板（卡条下方）
+  if (y >= reacTop && y < contentBottom) {
+    const qr = qtyRects();
+    if (hit(x, y, qr.minus)) { qty = Math.max(1, qty - 1); return; }
+    if (hit(x, y, qr.plus)) { qty = Math.min(99, qty + 1); return; }
+    if (hit(x, y, qr.add)) { addReactant(); return; }
+    const br = reacBtnRects();
+    if (hit(x, y, br.exec)) {
+      if (actionUsed) { log('本回合动作已用完'); return; }
+      if (Object.keys(req).length === 0) { log('请先添加反应物'); return; }
+      const meId = p.id;
+      const r = doAction(() => E.doReaction(cur(), req));
+      if (r && r[1]) tutDone[meId] = true;      // 成功合成过一次，新手提示不再出现
+      req = {};
+      return;
+    }
+    if (hit(x, y, br.clear)) { req = {}; log('已清空配比'); return; }
+    return;
+  }
+  // 底部动作栏：6 个按钮一排
+  if (y >= actTop && y <= actBottom) {
+    const bw = W / 6;
+    const idx = Math.floor(x / bw);
+    if (idx === 0) { const me = p.id; const r = doAction(() => E.drawCard(cur())); if (r && r[1]) tutCardDone[me] = true; }
+    else if (idx === 1) { const me = p.id; const r = doAction(() => E.drawReactionCard(cur())); if (r && r[1]) tutCardDone[me] = true; }
+    else if (idx === 2) doAction(() => selIdx >= 0 && selIdx < p.inv.length ? E.doDissolve(cur(), p.inv[selIdx].formula) : ['请先点选库存物质', false]);
+    else if (idx === 3) doAction(() => selIdx >= 0 && selIdx < p.inv.length ? E.doEvaporate(cur(), p.inv[selIdx].formula) : ['请先点选库存物质', false]);
+    else if (idx === 4) doAction(() => selIdx >= 0 && selIdx < p.inv.length ? E.doFilter(cur(), p.inv[selIdx].formula) : ['请先点选库存物质', false]);
+    else if (idx === 5) scheduleEnd('主动结束回合');
+    return;
+  }
+});
+
+// ---------- 主循环 ----------
+function loop() {
+  if (phase === 'start') drawStart();
+  else if (phase === 'over') drawOver();
+  else drawPlay();
+  requestAnimationFrame(loop);
+}
+loop();
+
+});
+</script>
+</body>
+</html>

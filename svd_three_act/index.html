@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SVD 三幕 · 换尺子 拉伸 旋转</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body{
+    margin:0; padding:26px 22px 40px;
+    background:#0a0f14; color:#e6edf3;
+    font-family: system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{ max-width:1180px; }
+  h1{ font-size:17px; font-weight:600; margin:0 0 7px; letter-spacing:.02em; }
+  .sub{ font-size:12.5px; color:#7b8896; margin:0 0 20px; line-height:1.75; }
+  .sub b{ color:#c3cfda; font-weight:600; }
+
+  .rack{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; max-width:1180px; }
+  .panel{ background:#111820; border:1px solid #1d2732; border-radius:14px; padding:13px 13px 9px; }
+
+  .head{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:11px; }
+  .name{ font-size:13.5px; font-weight:600; letter-spacing:.01em; }
+  .name em{ font-style:normal; font-weight:400; font-size:11.5px; color:#7b8896; margin-left:6px; }
+  .val{ font-family:ui-monospace,Consolas,monospace; font-size:11.5px; color:#f7b955; white-space:nowrap; }
+
+  .matwrap{ position:relative; width:206px; max-width:100%; margin:0 auto 13px; padding:3px 15px; }
+  .matwrap::before, .matwrap::after{
+    content:''; position:absolute; top:0; bottom:0; width:9px; border:2px solid #607a91;
+  }
+  .matwrap::before{ left:0; border-right:none; border-radius:4px 0 0 4px; }
+  .matwrap::after{ right:0; border-left:none; border-radius:0 4px 4px 0; }
+  .mat{ display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+
+  .cell{
+    font-family:ui-monospace,Consolas,monospace; font-size:15.5px;
+    text-align:center; padding:7px 2px; border-radius:6px;
+    color:#cfdae5; cursor:pointer; user-select:none;
+    transition:background .13s, color .13s;
+  }
+  .cell:hover{ background:#1a2431; }
+  .cell.sel{ background:#f7b955; color:#1a1206; font-weight:700; }
+  .cell.zero{ color:#414f5f; cursor:default; }
+  .cell.zero:hover{ background:transparent; }
+
+  canvas{ width:100%; aspect-ratio:1/1; display:block; border-radius:10px; background:#0d1319; }
+
+  .cap{ font-size:11.5px; color:#6e7c8b; text-align:center; margin-top:9px; line-height:1.6; }
+
+  .hint{ max-width:1180px; margin-top:20px; font-size:12.5px; color:#7b8896; line-height:1.9; }
+  kbd{
+    display:inline-block; min-width:20px; text-align:center;
+    background:#1a2431; border:1px solid #2b3846; border-bottom-width:2px;
+    border-radius:5px; padding:0 5px;
+    font-family:ui-monospace,monospace; font-size:11.5px; color:#cfdae5;
+  }
+  .sw{ display:inline-block; width:16px; height:2px; vertical-align:middle; margin:0 3px 0 10px; border-radius:2px; }
+
+  .chk{
+    max-width:1180px; margin-top:14px; padding:12px 14px;
+    background:#0e151c; border:1px solid #1d2732; border-radius:12px;
+    font-family:ui-monospace,Consolas,monospace; font-size:12px;
+    color:#93a3b3; line-height:1.95; white-space:pre-wrap;
+  }
+  .chk b{ color:#ffcf5c; font-weight:600; }
+  .chk i{ font-style:normal; color:#5f6f7f; }
+
+  @media (max-width:860px){
+    .rack{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SVD 到底在做什么：换尺子 → 沿轴拉伸 → 旋转</h1>
+  <p class="sub">
+    任何矩阵都能拆成 <b>A = U Σ Vᵀ</b>。第一格只是<b>换尺子</b>：坐标轴转到 V 的方向，脸本身一动没动 —— 在 V 坐标里，Vᵀ 就是单位矩阵。<br />
+    第二格沿这套尺子的两根轴做纯拉伸（脸本身不转）；第三格回到标准坐标系，长轴落在 φ = 70°，正对 u₁。虚线是原来的标准坐标轴（0°）和 u₁ 的方向。
+  </p>
+</header>
+
+<div class="rack">
+
+  <div class="panel">
+    <div class="head">
+      <div class="name">Vᵀ <em>换成 V 的坐标系</em></div>
+      <div class="val" id="vVal">θ = 30°</div>
+    </div>
+    <div class="matwrap"><div class="mat" id="mV"></div></div>
+    <canvas id="c1"></canvas>
+    <div class="cap">尺子转到 θ，脸一动不动 —— V 坐标里它本来就是正的</div>
+  </div>
+
+  <div class="panel">
+    <div class="head">
+      <div class="name">Σ <em>沿 V 的两根轴拉伸</em></div>
+      <div class="val" id="sVal">σ₁ 1.75 · σ₂ 0.60</div>
+    </div>
+    <div class="matwrap"><div class="mat" id="mS"></div></div>
+    <canvas id="c2"></canvas>
+    <div class="cap">沿这两根 30° 的轴各乘 σ₁、σ₂，脸不转，只被拉</div>
+  </div>
+
+  <div class="panel">
+    <div class="head">
+      <div class="name">U <em>搬回标准坐标系</em></div>
+      <div class="val" id="uVal">φ = 70°</div>
+    </div>
+    <div class="matwrap"><div class="mat" id="mU"></div></div>
+    <canvas id="c3"></canvas>
+    <div class="cap">回到标准坐标系，长轴落在 70° = φ</div>
+  </div>
+
+</div>
+
+<div class="chk" id="chk"></div>
+
+<div class="hint">
+  点击矩阵里任意一个数选中它，按 <kbd>↑</kbd> <kbd>↓</kbd> 调整（按住 <kbd>Shift</kbd> 微调），
+  <kbd>←</kbd> <kbd>→</kbd> 切换选中位置。<br />
+  V 和 U 里的四个数是一起动的 —— 它们本来就是同一个角的 cos 与 sin。
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const S = {
+    thetaV: 30,          // 度
+    thetaU: 70,          // 度
+    s1: 1.75,
+    s2: 0.60,
+    sel: { mat: 'V', i: 0, j: 0 }
+  };
+
+  const $ = id => document.getElementById(id);
+  const mV = $('mV'), mS = $('mS'), mU = $('mU');
+  const c1 = $('c1'), c2 = $('c2'), c3 = $('c3');
+
+  const CELLS = {};
+
+  // ---------- 矩阵面板 ----------
+  function buildMatrix(host, mat, editable){
+    const arr = [[], []];
+    for (let i = 0; i < 2; i++){
+      for (let j = 0; j < 2; j++){
+        const d = document.createElement('div');
+        d.className = 'cell';
+        const ed = editable(i, j);
+        if (!ed) d.classList.add('zero');
+        d.textContent = '0.00';
+        if (ed) d.addEventListener('click', () => select(mat, i, j));
+        host.appendChild(d);
+        arr[i][j] = d;
+      }
+    }
+    CELLS[mat] = arr;
+  }
+
+  buildMatrix(mV, 'V', () => true);
+  buildMatrix(mS, 'S', (i, j) => i === j);
+  buildMatrix(mU, 'U', () => true);
+
+  const ORDER = [
+    ['V',0,0], ['V',0,1], ['V',1,0], ['V',1,1],
+    ['S',0,0], ['S',1,1],
+    ['U',0,0], ['U',0,1], ['U',1,0], ['U',1,1]
+  ];
+
+  function select(mat, i, j){
+    S.sel = { mat: mat, i: i, j: j };
+    updateSel();
+  }
+
+  function updateSel(){
+    for (const mat in CELLS){
+      CELLS[mat].forEach((row, i) => row.forEach((c, j) => {
+        const on = S.sel.mat === mat && S.sel.i === i && S.sel.j === j;
+        c.classList.toggle('sel', on);
+      }));
+    }
+  }
+
+  function fnum(v){
+    return (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+  }
+
+  function setCells(mat, m){
+    for (let i = 0; i < 2; i++){
+      for (let j = 0; j < 2; j++){
+        CELLS[mat][i][j].textContent = fnum(m[i][j]);
+      }
+    }
+  }
+
+  // ---------- 键盘 ----------
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const wrapDeg = d => ((d + 180) % 360 + 360) % 360 - 180;
+
+  function adjust(dir, fine){
+    const sel = S.sel;
+    if (sel.mat === 'S'){
+      const step = (fine ? 0.02 : 0.1) * dir;
+      if (sel.i === 0) S.s1 = clamp(S.s1 + step, 0.10, 2.60);
+      else S.s2 = clamp(S.s2 + step, 0.10, 2.60);
+    } else {
+      const step = (fine ? 1 : 4) * dir;
+      if (sel.mat === 'V') S.thetaV = wrapDeg(S.thetaV + step);
+      else S.thetaU = wrapDeg(S.thetaU + step);
+    }
+    render();
+  }
+
+  function moveSel(delta){
+    let idx = ORDER.findIndex(o => o[0] === S.sel.mat && o[1] === S.sel.i && o[2] === S.sel.j);
+    if (idx < 0) idx = 0;
+    idx = (idx + delta + ORDER.length) % ORDER.length;
+    const o = ORDER[idx];
+    select(o[0], o[1], o[2]);
+  }
+
+  document.addEventListener('keydown', e => {
+    const k = e.key;
+    if (k === 'ArrowUp' || k === 'ArrowDown'){
+      e.preventDefault();
+      adjust(k === 'ArrowUp' ? 1 : -1, e.shiftKey);
+    } else if (k === 'ArrowLeft' || k === 'ArrowRight'){
+      e.preventDefault();
+      moveSel(k === 'ArrowRight' ? 1 : -1);
+    }
+  });
+
+  // ---------- 绘制 ----------
+  // list 的顺序 = 作用到图形上的先后顺序（内部倒序执行，抵消 canvas 的左乘复合）
+  function applyTf(ctx, list){
+    if (!list) return;
+    for (let i = list.length - 1; i >= 0; i--){
+      const t = list[i];
+      if (t[0] === 'rotate') ctx.rotate(t[1]);
+      else if (t[0] === 'scale') ctx.scale(t[1], t[2]);
+    }
+  }
+
+  function arrowHead(ctx, x, y, ang, color){
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(1, 0);
+    ctx.lineTo(-10, 5);
+    ctx.lineTo(-10, -5);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawFace(ctx, ghost){
+    // 单位半径，y 向上（外层已 scale(1,-1)）
+    if (ghost){
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(247,185,85,0.055)';
+      ctx.fill();
+      ctx.lineWidth = 0.04;
+      ctx.strokeStyle = 'rgba(247,185,85,0.42)';
+      ctx.stroke();
+      return;
+    }
+
+    // 脸
+    const g = ctx.createRadialGradient(-0.32, 0.36, 0.05, 0, 0, 1.12);
+    g.addColorStop(0, '#ffe98a');
+    g.addColorStop(0.55, '#f9cf4a');
+    g.addColorStop(1, '#eda21f');
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 0.055;
+    ctx.strokeStyle = '#c1830f';
+    ctx.stroke();
+
+    // 眼睛
+    ctx.fillStyle = '#3d2a05';
+    [-1, 1].forEach(sx => {
+      ctx.beginPath();
+      ctx.ellipse(sx * 0.33, 0.30, 0.115, 0.165, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 嘴巴（下半椭圆）
+    ctx.beginPath();
+    ctx.ellipse(0, -0.18, 0.50, 0.40, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = '#3d2a05';
+    ctx.fill();
+
+    // 舌头
+    ctx.beginPath();
+    ctx.ellipse(0, -0.34, 0.27, 0.20, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = '#e8607a';
+    ctx.fill();
+  }
+
+  function paint(cv, cfg){
+    const rect = cv.getBoundingClientRect();
+    const W = Math.round(rect.width);
+    const H = Math.round(rect.height);
+    if (W < 10 || H < 10) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0d1319';
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W / 2, cy = H / 2;
+    const unit = Math.min(W, H) / 6.8;
+    const L = Math.hypot(W, H) * 1.3;
+
+    // 参照单位圆
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, -1);
+    ctx.beginPath();
+    ctx.arc(0, 0, unit, 0, Math.PI * 2);
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(130,152,174,0.28)';
+    ctx.stroke();
+    ctx.restore();
+
+    // 网格（角度可独立于坐标轴）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, -1);
+    ctx.rotate(cfg.grid === undefined ? cfg.axis : cfg.grid);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(56,76,96,0.34)';
+    ctx.lineWidth = 1;
+    const N = Math.ceil(L / unit) + 1;
+    for (let k = -N; k <= N; k++){
+      const p = k * unit;
+      ctx.beginPath(); ctx.moveTo(p, -L); ctx.lineTo(p, L); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-L, p); ctx.lineTo(L, p); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 参照坐标轴（虚线，可画多条）
+    (cfg.refs || []).forEach(a => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, -1);
+      ctx.rotate(a);
+      ctx.setLineDash([6, 7]);
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(158,180,204,0.40)';
+      ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -L); ctx.lineTo(0, L); ctx.stroke();
+      ctx.restore();
+    });
+
+    // 当前坐标轴（实线）
+    const len = Math.min(W, H) * 0.465;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, -1);
+    ctx.rotate(cfg.axis);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,107,107,0.78)';
+    ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(77,212,172,0.78)';
+    ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(0, len); ctx.stroke();
+    arrowHead(ctx, len, 0, 0, 'rgba(255,107,107,0.9)');
+    arrowHead(ctx, 0, len, Math.PI / 2, 'rgba(77,212,172,0.9)');
+    ctx.restore();
+
+    // 残影
+    if (cfg.ghost){
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, -1);
+      applyTf(ctx, cfg.ghost);
+      ctx.scale(unit, unit);
+      drawFace(ctx, true);
+      ctx.restore();
+    }
+
+    // 实体
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, -1);
+    applyTf(ctx, cfg.tf);
+    ctx.scale(unit, unit);
+    drawFace(ctx, false);
+    ctx.restore();
+
+    // 被追踪的向量（画在最上层。淡色=上一步，金色=这一步，可手验 A v₁ = σ₁ u₁）
+    (cfg.arrows || []).forEach(v => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, -1);
+      ctx.rotate(v.ang);
+      ctx.setLineDash(v.dash || []);
+      ctx.lineWidth = v.w || 2.8;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = v.color;
+      const R = v.len * unit;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(R - 9, 0); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(R, 0); ctx.lineTo(R - 12, 6); ctx.lineTo(R - 12, -6);
+      ctx.closePath(); ctx.fillStyle = v.color; ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  // ---------- 主渲染 ----------
+  function render(){
+    const tv = S.thetaV * Math.PI / 180;
+    const tu = S.thetaU * Math.PI / 180;
+    const cv = Math.cos(tv), sv = Math.sin(tv);
+    const cu = Math.cos(tu), su = Math.sin(tu);
+
+    setCells('V', [[cv, sv], [-sv, cv]]);  // Vᵀ = R(-θ)
+    setCells('S', [[S.s1, 0], [0, S.s2]]);
+    setCells('U', [[cu, -su], [su, cu]]);
+
+    $('vVal').textContent = 'θ = ' + Math.round(S.thetaV) + '°';
+    $('sVal').textContent = 'σ₁ ' + S.s1.toFixed(2) + ' · σ₂ ' + S.s2.toFixed(2);
+    $('uVal').textContent = 'φ = ' + Math.round(S.thetaU) + '°';
+
+    // 1. 只换尺子：脸用单位变换，坐标轴/网格转到 V
+    paint(c1, {
+      grid: tv,
+      refs: [0],
+      axis: tv,
+      arrows: [{ ang: tv, len: 1, color: 'rgba(238,244,255,0.42)', w: 2, dash: [5, 6] }],
+      ghost: null,
+      tf: []
+    });
+
+    // 2. 纯拉伸：沿 V 的两根轴各乘 σ₁、σ₂，脸本身不转
+    //    世界里的复合 = R(θ)·Σ·R(−θ)（共轭，对称阵，没有旋转成分）
+    paint(c2, {
+      grid: tv,
+      refs: [0],
+      axis: tv,
+      arrows: [{ ang: tv, len: S.s1, color: '#eef4ff' }],
+      ghost: [],
+      tf: [['rotate', -tv], ['scale', S.s1, S.s2], ['rotate', tv]]
+    });
+
+    // 3. 把尺子搬到 U：复合 = R(φ)·Σ，长轴落到 u₁
+    paint(c3, {
+      grid: 0,
+      refs: [tv],
+      axis: 0,
+      arrows: [{ ang: tu, len: S.s1, color: '#eef4ff' }],
+      ghost: [['rotate', -tv], ['scale', S.s1, S.s2], ['rotate', tv]],
+      tf: [['rotate', -tv], ['scale', S.s1, S.s2], ['rotate', tu]]
+    });
+
+    // —— 数值自检（在 V 的坐标里算，可手算核对）——
+    const rot = a => [[Math.cos(a), -Math.sin(a)], [Math.sin(a), Math.cos(a)]];
+    const mm = (P, Q) => [[P[0][0]*Q[0][0] + P[0][1]*Q[1][0], P[0][0]*Q[0][1] + P[0][1]*Q[1][1]],
+                          [P[1][0]*Q[0][0] + P[1][1]*Q[1][0], P[1][0]*Q[0][1] + P[1][1]*Q[1][1]]];
+    const ap = (P, p) => [P[0][0]*p[0] + P[0][1]*p[1], P[1][0]*p[0] + P[1][1]*p[1]];
+    const D = [[S.s1, 0], [0, S.s2]];
+    const A = mm(rot(tu), mm(D, rot(-tv)));   // 世界坐标里的 A = U Σ Vᵀ
+    const M = A;                              // 屏幕上画的复合 = R(φ) Σ R(−θ) = U Σ Vᵀ
+    const w1 = ap(M, [cv, sv]), w2 = ap(M, [-sv, cv]);
+    const n1 = Math.hypot(w1[0], w1[1]), n2 = Math.hypot(w2[0], w2[1]);
+    const d1 = (Math.atan2(w1[1], w1[0]) * 180 / Math.PI + 360) % 360;
+    const d2 = (Math.atan2(w2[1], w2[0]) * 180 / Math.PI + 360) % 360;
+    const f = x => (x < 0 ? '−' : ' ') + Math.abs(x).toFixed(3).padStart(5);
+    const pt = p => '(' + f(p[0]) + ', ' + f(p[1]) + ')';
+    $('chk').innerHTML =
+      '<i>屏幕复合 = A = U Σ Vᵀ =</i> [[' + f(A[0][0]) + ', ' + f(A[0][1]) + '], [' + f(A[1][0]) + ', ' + f(A[1][1]) + ']]' +
+      '　<i>（拉伸用共轭，所以画出来正好是 A）</i>\n' +
+      '<i>v₁ = (0.866, 0.500)：</i>Av₁ = ' + pt(w1) + '　<i>|Av₁| =</i> <b>' + n1.toFixed(3) + '</b> = σ₁　<i>方向</i> <b>' + d1.toFixed(1) + '°</b> = φ' +
+      '\n' +
+      '<i>v₂ = (−0.500, 0.866)：</i>Av₂ = ' + pt(w2) + '　<i>|Av₂| =</i> <b>' + n2.toFixed(3) + '</b> = σ₂　<i>方向</i> <b>' + d2.toFixed(1) + '°</b> = φ+90°';
+  }
+
+  // ---------- 启动 ----------
+  updateSel();
+  render();
+
+  const ro = new ResizeObserver(() => render());
+  [c1, c2, c3].forEach(c => ro.observe(c));
+
+  window.addEventListener('resize', render);
+  document.fonts && document.fonts.ready.then(() => render());
+})();
+</script>
+</body>
+</html>
