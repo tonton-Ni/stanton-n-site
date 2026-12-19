@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>KICK — 踢击射击</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="stage">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hud">
+    <div class="hud-top">
+      <div class="hud-block">
+        <div class="hud-label">SCORE</div>
+        <div class="hud-value" id="score">0</div>
+        <div class="hud-sub" id="best">BEST 0</div>
+      </div>
+
+      <div class="hud-block hud-center">
+        <div class="hud-label">WAVE</div>
+        <div class="hud-value" id="wave">1</div>
+        <div class="hud-sub" id="enemies-left">ENEMY 0</div>
+      </div>
+
+      <div class="hud-block hud-right">
+        <div class="hud-label">COMBO</div>
+        <div class="hud-value" id="combo">x0</div>
+        <div class="hud-sub" id="accuracy">100%</div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hud-hp" id="hp"></div>
+      <div class="hud-ammo" id="ammo">6/6</div>
+    </div>
+
+    <div class="wave-banner" id="wave-banner"></div>
+  </div>
+
+  <!-- ===== HUD 按钮 ===== -->
+  <div class="hud-buttons">
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="静音">♪</button>
+    <button id="btn-pause-hud" class="icon-btn" type="button" aria-label="暂停">❙❙</button>
+  </div>
+
+  <!-- ===== 标题浮层 ===== -->
+  <div id="overlay-title" class="overlay overlay-title">
+    <div class="panel">
+      <h1 class="title">KICK</h1>
+      <p class="tagline">踢开弹幕，射出精准。</p>
+      <button id="btn-start" class="btn btn-primary" type="button">开始游戏 <span class="key">Enter</span></button>
+
+      <ul class="hints">
+        <li><b>WASD / 方向键</b> 移动</li>
+        <li><b>鼠标</b> 瞄准 · <b>左键</b> 射击</li>
+        <li><b>Space / Shift / 右键</b> 冲刺（无敌帧）</li>
+        <li><b>R</b> 换弹（甜区内精准装填）</li>
+        <li><b>P / Esc</b> 暂停 · <b>M</b> 静音</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ===== 暂停浮层 ===== -->
+  <div id="overlay-pause" class="overlay overlay-pause hidden">
+    <div class="panel">
+      <h2 class="heading">暂停</h2>
+      <button id="resume-btn" class="btn btn-primary" type="button">继续 <span class="key">P</span></button>
+      <button id="restart-btn" class="btn" type="button">重新开始 <span class="key">R</span></button>
+      <button id="mute-btn" class="btn" type="button">静音 <span class="key">M</span></button>
+    </div>
+  </div>
+
+  <!-- ===== 结算浮层 ===== -->
+  <div id="overlay-gameover" class="overlay overlay-gameover hidden">
+    <div class="panel">
+      <h2 class="heading">结束</h2>
+      <div class="stat-grid">
+        <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="final-score">0</span></div>
+        <div class="stat"><span class="stat-label">WAVE</span><span class="stat-value" id="final-wave">1</span></div>
+        <div class="stat"><span class="stat-label">COMBO</span><span class="stat-value" id="final-combo">x0</span></div>
+        <div class="stat"><span class="stat-label">ACCURACY</span><span class="stat-value" id="final-accuracy">0%</span></div>
+      </div>
+      <div class="new-best hidden" id="new-best">新纪录</div>
+      <button id="gameover-restart-btn" class="btn btn-primary" type="button">重新开始 <span class="key">R</span></button>
+    </div>
+  </div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/renderer.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
