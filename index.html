@@ -3,69 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Stanton 的数字游乐场：数学、化学、游戏，把抽象的东西做成能玩的东西。">
-<meta name="theme-color" content="#04060f">
-<title>Stanton · 数字游乐场</title>
+<meta name="description" content="Stanton 的个人项目索引：数学可视化、化学互动与网页小游戏。">
+<meta name="theme-color" content="#f6f6f4">
+<title>Stanton · 项目集</title>
+<script>try{var t=localStorage.getItem("stanton_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(_){}</script>
 <link rel="stylesheet" href="style.css">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNWFkMWZmIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzRhN2RmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmOWEzYyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE0IiBmaWxsPSIjMDcwYTFjIi8+PHJlY3QgeD0iMiIgeT0iMiIgd2lkdGg9IjYwIiBoZWlnaHQ9IjYwIiByeD0iMTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNnKSIgc3Ryb2tlLW9wYWNpdHk9Ii42IiBzdHJva2Utd2lkdGg9IjIuNSIvPjxwYXRoIGQ9Ik0zMiA5IEwzNi44IDI1LjIgTDUzIDMwIEwzNi44IDM0LjggTDMyIDUxIEwyNy4yIDM0LjggTDExIDMwIEwyNy4yIDI1LjIgWiIgZmlsbD0idXJsKCNnKSIvPjxjaXJjbGUgY3g9IjQ4LjUiIGN5PSIxMy41IiByPSIyLjMiIGZpbGw9IiNiZmU5ZmYiLz48Y2lyY2xlIGN4PSIxNC41IiBjeT0iNDYuNSIgcj0iMS45IiBmaWxsPSIjZmZjNDhhIi8+PGNpcmNsZSBjeD0iNTIiIGN5PSI1MCIgcj0iMS41IiBmaWxsPSIjOGZiNmZmIi8+PGNpcmNsZSBjeD0iMTEiIGN5PSIxNCIgcj0iMS4zIiBmaWxsPSIjZWVmMWZiIi8+PC9zdmc+">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTIiIGZpbGw9IiMxODE4MWIiLz48dGV4dCB4PSIzMiIgeT0iNDUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksLWFwcGxlLXN5c3RlbSxTZWdvZSBVSSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjZmFmYWZhIj5TPC90ZXh0Pjwvc3ZnPgo=">
 </head>
 <body>
 
-<!-- 星尘粒子背景（由 app.js 在 Canvas 上绘制） -->
-<canvas id="stars" aria-hidden="true"></canvas>
-<div class="nebula" aria-hidden="true"></div>
-
-<!-- ======================= Hero：首屏 ======================= -->
-<header class="hero" id="top">
-  <div class="orbit" aria-hidden="true">
-    <i class="o1"><b></b></i>
-    <i class="o2"><b></b></i>
-    <i class="o3"><b></b></i>
-    <u></u>
+<!-- ======================= 顶部导航 ======================= -->
+<header class="topbar" id="top">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span>Stanton</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="页面导航"></nav>
+    <div class="topbar-actions">
+      <button type="button" class="icon-btn" id="themeToggle" aria-label="切换深色模式" title="切换深色模式"></button>
+    </div>
   </div>
-
-  <p class="eyebrow"><span class="pulse"></span>STANTON · 数字游乐场</p>
-  <h1 class="hero-title">Stanton</h1>
-  <p class="hero-tagline">把 <span class="grad">数学 · 化学 · 游戏</span><br>做成看得见、玩得到的东西</p>
-  <p class="hero-sub" id="heroCount"></p>
-  <div class="hero-cta">
-    <a class="btn btn-primary" href="#projects">探索项目 <span>↓</span></a>
-    <a class="btn btn-ghost" href="#about">关于我</a>
-    <a class="btn btn-ghost" href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
-  </div>
-
-  <a class="scroll-hint" href="#about" aria-label="向下滚动"><span></span></a>
 </header>
 
+<div class="container">
+  <!-- ======================= 简洁简介 ======================= -->
+  <section class="intro" aria-label="站点简介">
+    <div class="intro-main">
+      <p class="intro-kicker">stanton-site · 个人项目索引</p>
+      <h1>Stanton</h1>
+      <p class="intro-desc">把数学、化学与游戏做成看得见、能动手试的静态网页。</p>
+      <p class="intro-meta" id="heroCount"></p>
+    </div>
+    <div class="intro-actions">
+      <a class="btn btn-primary" href="#projects">浏览项目</a>
+      <a class="btn btn-secondary" href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </section>
 
-<!-- ======================= 粘性工具栏（自动生成） ======================= -->
-<div class="dock" id="dock">
-  <div class="dock-inner">
-    <nav id="jump" class="jump" aria-label="板块跳转"></nav>
-    <label class="search-wrap">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <input id="search" type="search" placeholder="搜索项目…（按 / 聚焦）" autocomplete="off" aria-label="搜索项目">
-    </label>
-    <nav id="tags" class="tags" aria-label="标签筛选"></nav>
-  </div>
+  <!-- ======================= 统计栏（自动生成） ======================= -->
+  <section class="stats" id="stats" aria-label="数据统计"></section>
+
+  <!-- ======================= 主内容 ======================= -->
+  <main id="projects">
+    <!-- 工具栏：搜索、标签筛选、视图切换 -->
+    <div class="toolbar">
+      <div class="toolbar-top">
+        <label class="search-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="搜索项目名称、简介或标签…" autocomplete="off" aria-label="搜索项目">
+          <span class="search-kbd" aria-hidden="true">/</span>
+        </label>
+        <div class="toolbar-right">
+          <span class="result-count" id="resultCount"></span>
+          <div class="view-switch" id="viewSwitch" role="group" aria-label="切换视图">
+            <button type="button" data-view="grid" aria-pressed="true">卡片</button>
+            <button type="button" data-view="list" aria-pressed="false">列表</button>
+          </div>
+        </div>
+      </div>
+      <nav id="tags" class="tags" aria-label="标签筛选"></nav>
+    </div>
+
+    <div id="sections"></div>                                              <!-- 项目列表，自动出现在这里 -->
+    <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
+    <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，按 added 日期自动生成 -->
+  </main>
 </div>
-
-
-<main id="projects">
-  <section class="stats" id="stats" aria-label="数据统计"></section>     <!-- 统计数字条，自动生成 -->
-  <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
-  <div id="sections"></div>                                              <!-- 项目卡片，自动出现在这里 -->
-  <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，按 added 日期自动生成 -->
-</main>
 
 <footer>
   <div class="foot-inner">
-    <div>
-      <div class="foot-brand">Stanton</div>
-      <small>© <span id="year"></span> Stanton · 原生 HTML / CSS / JS 手搓，零外部依赖</small>
-    </div>
+    <span>© <span id="year"></span> Stanton · 原生 HTML / CSS / JS，零外部依赖</span>
     <nav class="foot-links" aria-label="页脚链接">
-      <a href="#top">回到顶部 ↑</a>
+      <a href="#top">回到顶部</a>
       <a href="#about">关于我</a>
       <a href="#log">更新日志</a>
       <a href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
@@ -73,9 +83,7 @@
   </div>
 </footer>
 
-<a href="#top" class="to-top" id="toTop" aria-label="回到顶部">↑</a>
-
-<noscript><p style="text-align:center;padding:40px;color:#9099bd">这个页面需要开启 JavaScript 才能显示内容。</p></noscript>
+<noscript><p style="text-align:center;padding:40px;color:#71717a">这个页面需要开启 JavaScript 才能显示项目列表。</p></noscript>
 
 
 <!--
@@ -101,7 +109,7 @@
 // ─────────────────────────── 板块 ───────────────────────────
 // 主页上分哪几块。一般不用改。
 // 想再加一个板块（比如“工具”），照着格式加一行：
-//   { id: "tool", title: "工具", icon: "🛠️", desc: "实用小工具" },
+//   { id: "tool", title: "工具", desc: "实用小工具" },
 // 然后网站的 section 填 "tool" 就会放进这个板块。
 window.SECTIONS = [
   { id: "game", title: "游戏", icon: "🎮", desc: "动手玩一玩" },
@@ -110,17 +118,17 @@ window.SECTIONS = [
 
 
 // ─────────────────────────── 个人介绍 ───────────────────────────
-// ✏️ 这是首屏下方“关于我”板块的内容，换成你自己的话就行。
+// ✏️ 这是页面下方“关于我”板块的内容，换成你自己的话就行。
 window.PROFILE = {
   name: "Stanton",
-  monogram: "S",                                     // 圆形头像里的大字/字母
+  monogram: "S",                                     // 方形头像里的大字/字母
   role: "初中生 · 把数学、化学和游戏做成看得见的东西",   // 一句话身份
-  status: "正在更新",                                 // 名字旁边绿色小徽章的文字
+  status: "持续更新",                                 // 名字旁边绿色小徽章的文字
   bio: [
-    "欢迎来到我的数字游乐场。我把学到的数学和化学做成交互式可视化，也写点小游戏——目标很简单：让抽象的东西变得能玩。",
-    "这里每个页面都是单个 HTML 文件，原生手写、零外部依赖，双击就能在浏览器里跑起来。",
+    "这里汇总了我做的交互式可视化和网页小游戏——目标很简单：把抽象的数学、化学概念做成能动手试的东西。",
+    "每个页面都是原生 HTML / CSS / JS 手写，零外部依赖，双击就能在浏览器里打开。",
   ],
-  // 我在折腾的三件事（图标 + 标题 + 一句话说明）
+  // 三个主要方向（符号 + 标题 + 一句话说明）
   fields: [
     { icon: "∑", title: "数学可视化", desc: "线性代数、积分变换、微分方程，用图形讲清楚它们到底在干嘛。" },
     { icon: "⚗", title: "化学互动",  desc: "杂化轨道、成键与合成反应，边拖边看边记。" },
@@ -236,7 +244,7 @@ window.ITEMS = [
 <!-- ======================= ✏️ 添加网站：到这里结束 ======================= -->
 
 
-<!-- 负责把上面的内容画成页面（星尘背景、卡片、统计、关于、日志），平时不用改 -->
+<!-- 负责把上面的内容渲染成页面（导航、统计、卡片/列表、关于、日志），平时不用改 -->
 <script src="app.js"></script>
 </body>
 </html>
