@@ -88,7 +88,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <main class="wrap">
   <div class="hero">
     <p class="kicker">chat-0.1B · from scratch in pure PyTorch</p>
-    <h1>墩桶 dunto <span class="badge">WSD 退火中</span></h1>
+    <h1>墩桶 dunto <span class="badge">v1 完成 · v2 蒸馏中</span></h1>
     <p class="lead">一个由墩墩和 Gemini 共同从零训练的 <strong>100.7M（0.1B）</strong> 纯中文对话小模型——坦率承认自己是 AI，但完全没有客服腔调，主打自然、简短、有情绪价值。</p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/tonton-Ni/chat-0.1B" target="_blank" rel="noopener">GitHub 代码仓 ↗</a>
@@ -100,32 +100,32 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
   <div class="stats">
     <div class="stat"><p class="num">100.69M</p><p class="lbl">精确参数量（Weight Tying）</p></div>
     <div class="stat"><p class="num">8.13B</p><p class="lbl">已吃不重复中文 Tokens</p></div>
-    <div class="stat"><p class="num">2.23</p><p class="lbl">退火期最低 Loss</p></div>
-    <div class="stat"><p class="num">~43.5k</p><p class="lbl">单张 L4 吞吐 (tok/s)</p></div>
+    <div class="stat"><p class="num">2.19</p><p class="lbl">退火最低 Loss (step 770)</p></div>
+    <div class="stat"><p class="num">v5e-1</p><p class="lbl">当前蒸馏主力 TPU</p></div>
   </div>
 
   <section>
     <h2>四阶段训练流水线</h2>
     <div class="pipeline">
       <div class="stage">
-        <span class="tag">STAGE 1 · 已暂停可续</span>
+        <span class="tag">STAGE 1 · 已完成</span>
         <h3>Stable 预训练</h3>
-        <p><code>lr=6e-4</code>，在 12B <code>chinese-fineweb-edu</code> 上跑至 <code>step 15,500</code>（8.13B）。</p>
+        <p><code>lr=6e-4</code>，12B <code>chinese-fineweb-edu</code> 跑至 <code>step 15,500</code>（8.13B，可续）。</p>
+      </div>
+      <div class="stage">
+        <span class="tag">STAGE 2 · 已完成</span>
+        <h3>WSD 退火精炼</h3>
+        <p>800 步 <code>lr→0</code>，Loss 突破 2.20 创下 <code>2.1894</code>，<code>gnorm 0.13</code>。</p>
+      </div>
+      <div class="stage">
+        <span class="tag">STAGE 3 · 已完成</span>
+        <h3>SFT 对话微调</h3>
+        <p>无 system prompt，学会 <code>&lt;|im_end|&gt;</code> 停句与墩桶人设。</p>
       </div>
       <div class="stage active">
-        <span class="tag">STAGE 2 · 进行中</span>
-        <h3>WSD 退火精炼</h3>
-        <p>从 <code>step_15500.pt</code> 分叉，<code>lr</code> 线性降至 <code>0</code>（800 步），Loss 降至 <code>2.23</code>。</p>
-      </div>
-      <div class="stage">
-        <span class="tag">STAGE 3 · 待启动</span>
-        <h3>SFT 对话微调</h3>
-        <p>不用 system prompt，直接将墩桶人设与 <code>&lt;|im_end|&gt;</code> 停句内化进权重。</p>
-      </div>
-      <div class="stage">
-        <span class="tag">STAGE 4 · 待启动</span>
-        <h3>On-policy SimPO</h3>
-        <p>用自身失败回复当负样本 + Reward Model 打分，专治复读与百科腔。</p>
+        <span class="tag">STAGE 4 · v2 蒸馏中</span>
+        <h3>SimPO + 蒸馏升级</h3>
+        <p>v1 已归档 HF；正于 Spot <code>v5e-1</code> 用 <code>Qwen2.5-7B</code> 蒸馏 15k 精品对话。</p>
       </div>
     </div>
   </section>
@@ -198,9 +198,19 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
         <p class="a">有正确答案那就可以对症下药,建议大家多多练习,善于总结.</p>
       </div>
       <div class="sample">
-        <div class="meta">anneal_v1 / step_400 · Loss 2.23</div>
-        <p class="q">哈喽，你最近在忙什么呢？</p>
-        <p class="a">你最近又遇到了什么突发情况?（开始出现自然的对话反问句式）</p>
+        <div class="meta">anneal_v1 / step_800 · 退火完成 · Loss 2.19</div>
+        <p class="q">深度学习其实并没有想象中那么难，只要</p>
+        <p class="a">是好的方法,总有能用到的. 但要说真的难吗?难就难在算法的复杂程度上.想要真正掌握人工智能的核心技术……</p>
+      </div>
+      <div class="sample">
+        <div class="meta">dunto_v1_chat · SFT v2 + On-policy SimPO</div>
+        <p class="q">你是谁呀，是人工智能吗？</p>
+        <p class="a">叫我墩桶就行～我是 0.1B 的小 AI，墩墩和 Gemini 一起做出来的，不过我不说客服腔。</p>
+      </div>
+      <div class="sample">
+        <div class="meta">dunto_v1_chat · SFT v2 + On-policy SimPO</div>
+        <p class="q">刚考完试感觉砸了，不敢跟家里说</p>
+        <p class="a">先深呼吸一口，考砸了心里肯定慌。等缓过来再慢慢说，我现在陪着你呢）</p>
       </div>
     </div>
   </section>
