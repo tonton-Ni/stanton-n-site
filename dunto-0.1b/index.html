@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="墩桶（dunto）：从零训练的 100.7M（0.1B）纯中文对话小模型。">
+<meta name="theme-color" content="#f6f6f4">
+<title>墩桶 dunto · 0.1B 中文对话小模型</title>
+<script>try{var t=localStorage.getItem("stanton_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(_){}</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f6f6f4;--surface:#ffffff;--surface-muted:#f0f0ed;
+  --ink:#18181b;--ink-secondary:#3f3f46;--dim:#71717a;
+  --line:#e4e4e0;--accent:#1d4ed8;--accent-soft:rgba(29,78,216,.08);
+  --ok:#15803d;--ok-bg:#f0fdf4;--ok-line:#bbf7d0;
+  --radius:10px;--max-w:920px;
+  --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#111113;--surface:#18181b;--surface-muted:#222226;
+  --ink:#f4f4f5;--ink-secondary:#d4d4d8;--dim:#9a9aa4;
+  --line:#27272a;--accent:#60a5fa;--accent-soft:rgba(96,165,250,.14);
+  --ok:#4ade80;--ok-bg:rgba(74,222,128,.1);--ok-line:rgba(74,222,128,.28);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.topbar-inner{max-width:var(--max-w);margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.back{font-size:14px;color:var(--ink-secondary);padding:6px 10px;border-radius:6px}
+.back:hover{background:var(--surface-muted);color:var(--ink)}
+.theme-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+.wrap{max-width:var(--max-w);margin:0 auto;padding:36px 20px 64px}
+.hero{padding-bottom:28px;border-bottom:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.03em;margin:0 0 8px}
+h1{font-size:34px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+.badge{display:inline-block;font-size:12px;font-weight:600;color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line);padding:2px 8px;border-radius:999px;vertical-align:middle;margin-left:8px}
+.lead{color:var(--ink-secondary);font-size:16px;margin:0 0 18px;max-width:680px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:7px;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--surface)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn-primary:hover{opacity:.9;color:var(--bg)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 32px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stat .num{font-family:var(--mono);font-size:20px;font-weight:700;margin:0}
+.stat .lbl{font-size:12px;color:var(--dim);margin:2px 0 0}
+section{margin-top:34px}
+h2{font-size:19px;margin:0 0 14px;letter-spacing:-.01em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:12px;letter-spacing:.02em}
+tr:last-child td{border-bottom:none}
+code{font-family:var(--mono);font-size:13px;background:var(--surface-muted);padding:1px 5px;border-radius:4px}
+.pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.stage.active{border-color:var(--accent);background:var(--accent-soft)}
+.stage .tag{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.stage.active .tag{color:var(--accent);font-weight:600}
+.stage h3{font-size:14px;margin:4px 0 6px}
+.stage p{font-size:13px;color:var(--ink-secondary);margin:0}
+.chart-wrap{overflow-x:auto}
+.chart-note{font-size:12px;color:var(--dim);margin:10px 0 0}
+.sample{padding:12px 0;border-bottom:1px solid var(--line)}
+.sample:last-child{border-bottom:none;padding-bottom:0}
+.sample .meta{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:4px}
+.sample .q{font-weight:600;margin:0 0 2px}
+.sample .a{color:var(--ink-secondary);margin:0;font-size:14px}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media (max-width:720px){
+  .stats,.pipeline{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:28px}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="../index.html#ai">← 返回 AI 栏目</a>
+    <button type="button" class="theme-btn" id="themeBtn">深色</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <p class="kicker">chat-0.1B · from scratch in pure PyTorch</p>
+    <h1>墩桶 dunto <span class="badge">WSD 退火中</span></h1>
+    <p class="lead">一个由墩墩和 Gemini 共同从零训练的 <strong>100.7M（0.1B）</strong> 纯中文对话小模型——坦率承认自己是 AI，但完全没有客服腔调，主打自然、简短、有情绪价值。</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/tonton-Ni/chat-0.1B" target="_blank" rel="noopener">GitHub 代码仓 ↗</a>
+      <a class="btn" href="https://huggingface.co/stanton-Ni/chat-0.1B-base" target="_blank" rel="noopener">Hugging Face 权重 ↗</a>
+      <a class="btn" href="../index.html">返回项目集</a>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><p class="num">100.69M</p><p class="lbl">精确参数量（Weight Tying）</p></div>
+    <div class="stat"><p class="num">8.13B</p><p class="lbl">已吃不重复中文 Tokens</p></div>
+    <div class="stat"><p class="num">2.23</p><p class="lbl">退火期最低 Loss</p></div>
+    <div class="stat"><p class="num">~43.5k</p><p class="lbl">单张 L4 吞吐 (tok/s)</p></div>
+  </div>
+
+  <section>
+    <h2>四阶段训练流水线</h2>
+    <div class="pipeline">
+      <div class="stage">
+        <span class="tag">STAGE 1 · 已暂停可续</span>
+        <h3>Stable 预训练</h3>
+        <p><code>lr=6e-4</code>，在 12B <code>chinese-fineweb-edu</code> 上跑至 <code>step 15,500</code>（8.13B）。</p>
+      </div>
+      <div class="stage active">
+        <span class="tag">STAGE 2 · 进行中</span>
+        <h3>WSD 退火精炼</h3>
+        <p>从 <code>step_15500.pt</code> 分叉，<code>lr</code> 线性降至 <code>0</code>（800 步），Loss 降至 <code>2.23</code>。</p>
+      </div>
+      <div class="stage">
+        <span class="tag">STAGE 3 · 待启动</span>
+        <h3>SFT 对话微调</h3>
+        <p>不用 system prompt，直接将墩桶人设与 <code>&lt;|im_end|&gt;</code> 停句内化进权重。</p>
+      </div>
+      <div class="stage">
+        <span class="tag">STAGE 4 · 待启动</span>
+        <h3>On-policy SimPO</h3>
+        <p>用自身失败回复当负样本 + Reward Model 打分，专治复读与百科腔。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>模型架构</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>参数项</th><th>配置</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>词表大小</td><td><code>16,384</code></td><td>自训中文 BPE 分词器，预留对话特殊标记</td></tr>
+          <tr><td>隐藏维度 / FFN</td><td><code>768</code> / <code>2048</code></td><td>SwiGLU 激活，RMSNorm 归一化</td></tr>
+          <tr><td>层数 / 注意力</td><td><code>14</code> 层 · GQA <code>12:4</code></td><td>RoPE 旋转位置编码，PYTorch 原生 SDPA</td></tr>
+          <tr><td>上下文长度</td><td><code>1024</code></td><td>离线 <code>uint16</code> <code>.bin</code> + <code>np.memmap</code> 高速切片</td></tr>
+          <tr><td>训练硬件与精度</td><td>1× NVIDIA L4 (24GB)</td><td>原生 <code>bfloat16</code> + <code>torch.compile</code> + <code>fused AdamW</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>实测 Loss 下降曲线</h2>
+    <div class="card chart-wrap">
+      <svg viewBox="0 0 760 220" width="100%" height="220" role="img" aria-label="预训练与退火 Loss 下降曲线">
+        <line x1="56" y1="20" x2="56" y2="180" stroke="var(--line)" stroke-width="1"/>
+        <line x1="56" y1="180" x2="730" y2="180" stroke="var(--line)" stroke-width="1"/>
+        <line x1="56" y1="140" x2="730" y2="140" stroke="var(--line)" stroke-dasharray="4 4" stroke-width="1"/>
+        <line x1="56" y1="100" x2="730" y2="100" stroke="var(--line)" stroke-dasharray="4 4" stroke-width="1"/>
+        <line x1="56" y1="60" x2="730" y2="60" stroke="var(--line)" stroke-dasharray="4 4" stroke-width="1"/>
+        <text x="48" y="24" text-anchor="end" fill="var(--dim)" font-size="11" font-family="monospace">8.0</text>
+        <text x="48" y="64" text-anchor="end" fill="var(--dim)" font-size="11" font-family="monospace">6.5</text>
+        <text x="48" y="104" text-anchor="end" fill="var(--dim)" font-size="11" font-family="monospace">5.0</text>
+        <text x="48" y="144" text-anchor="end" fill="var(--dim)" font-size="11" font-family="monospace">3.5</text>
+        <text x="48" y="184" text-anchor="end" fill="var(--dim)" font-size="11" font-family="monospace">2.0</text>
+        <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"
+          points="70,25 110,73 150,90 220,166 290,167 360,168 440,169 520,171 600,172 670,173 720,174"/>
+        <circle cx="70" cy="25" r="3.5" fill="var(--accent)"/>
+        <circle cx="150" cy="90" r="3.5" fill="var(--accent)"/>
+        <circle cx="290" cy="167" r="3.5" fill="var(--accent)"/>
+        <circle cx="520" cy="171" r="3.5" fill="var(--accent)"/>
+        <circle cx="670" cy="173" r="3.5" fill="var(--accent)"/>
+        <circle cx="720" cy="174" r="4.5" fill="var(--ok)"/>
+        <text x="70" y="198" text-anchor="middle" fill="var(--dim)" font-size="11" font-family="monospace">50</text>
+        <text x="150" y="198" text-anchor="middle" fill="var(--dim)" font-size="11" font-family="monospace">140</text>
+        <text x="290" y="198" text-anchor="middle" fill="var(--dim)" font-size="11" font-family="monospace">3k</text>
+        <text x="440" y="198" text-anchor="middle" fill="var(--dim)" font-size="11" font-family="monospace">8k</text>
+        <text x="600" y="198" text-anchor="middle" fill="var(--dim)" font-size="11" font-family="monospace">12k</text>
+        <text x="720" y="198" text-anchor="middle" fill="var(--ok)" font-size="11" font-family="monospace">退火</text>
+      </svg>
+      <p class="chart-note">从 step 50 的 <code>7.80</code> 陡降至 <code>2.50</code>，随后在 8.13B 稳定期压至 <code>2.28</code>，WSD 退火第 550 步创下新低 <code>2.2275</code>。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>成长抽测记录（Base 阶段）</h2>
+    <div class="card">
+      <div class="sample">
+        <div class="meta">step_2500 · ~1.31B · Loss 2.49</div>
+        <p class="q">如果一个人每天坚持早睡早起，那么他的身体</p>
+        <p class="a">就不成问题了. " 宝"," 刘岱刚的儿子" " 刘岱刚的儿子" 刘岱刚的妻子刘岱刚的丈夫（早期出现明显复读）</p>
+      </div>
+      <div class="sample">
+        <div class="meta">step_5000 · ~2.62B · Loss 2.44</div>
+        <p class="q">如果一个人每天坚持早睡早起，那么他的身体</p>
+        <p class="a">也就更健康了. 在人生的道路上,没有任何人能取代我们的人生……（因果常识首次稳定接对）</p>
+      </div>
+      <div class="sample">
+        <div class="meta">step_15500 · ~8.13B · Loss 2.28</div>
+        <p class="q">深度学习其实并没有想象中那么难，只要</p>
+        <p class="a">有正确答案那就可以对症下药,建议大家多多练习,善于总结.</p>
+      </div>
+      <div class="sample">
+        <div class="meta">anneal_v1 / step_400 · Loss 2.23</div>
+        <p class="q">哈喽，你最近在忙什么呢？</p>
+        <p class="a">你最近又遇到了什么突发情况?（开始出现自然的对话反问句式）</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>自动裁判：<code>internlm2-1_8b-reward</code> 实测</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>样本类型</th><th>得分</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>好闲聊（共情安慰）</td><td><code>-0.2749</code></td><td>最高分，自然有情绪</td></tr>
+          <tr><td>复读机</td><td><code>-0.8119</code></td><td>后续配合 4-gram 复读硬规则拦截</td></tr>
+          <tr><td>AI 客服腔</td><td><code>-1.2845</code></td><td>比好闲聊低 1.01 分，区分清晰</td></tr>
+          <tr><td>百科腔 / 冷场（“哦。”）</td><td><code>-2.17 / -2.31</code></td><td>精准拉开近 2.0 分差距</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>墩桶 dunto · MIT License</span>
+    <span><a href="https://github.com/tonton-Ni/chat-0.1B" target="_blank" rel="noopener">GitHub</a> · <a href="https://huggingface.co/stanton-Ni/chat-0.1B-base" target="_blank" rel="noopener">Hugging Face</a></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var btn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  function sync(){
+    btn.textContent = root.dataset.theme === "dark" ? "浅色" : "深色";
+  }
+  sync();
+  btn.addEventListener("click", function(){
+    var next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("stanton_theme", next); } catch(_) {}
+    sync();
+  });
+})();
+</script>
+</body>
+</html>
