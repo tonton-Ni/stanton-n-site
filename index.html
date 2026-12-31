@@ -15,60 +15,78 @@
 <!-- ======================= 顶部导航 ======================= -->
 <header class="topbar" id="top">
   <div class="topbar-inner">
-    <a class="brand" href="#top">
+    <a class="brand" href="#top" data-page="main">
       <span class="brand-mark" aria-hidden="true">S</span>
       <span>Stanton</span>
     </a>
     <nav class="nav" id="nav" aria-label="页面导航"></nav>
     <div class="topbar-actions">
+      <div class="mobile-pager" id="mobilePager" aria-label="切换页面">
+        <button type="button" data-page="main" class="on">主页</button>
+        <button type="button" data-page="ai">AI</button>
+      </div>
       <button type="button" class="icon-btn" id="themeToggle" aria-label="切换深色模式" title="切换深色模式"></button>
     </div>
   </div>
 </header>
 
-<div class="container">
-  <!-- ======================= 简洁简介 ======================= -->
-  <section class="intro" aria-label="站点简介">
-    <div class="intro-main">
-      <p class="intro-kicker">stanton-site · 个人项目索引</p>
-      <h1>Stanton</h1>
-      <p class="intro-desc">把数学、化学与游戏做成看得见、能动手试的静态网页。</p>
-      <p class="intro-meta" id="heroCount"></p>
-    </div>
-    <div class="intro-actions">
-      <a class="btn btn-primary" href="#projects">浏览项目</a>
-      <a class="btn btn-secondary" href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
-    </div>
-  </section>
-
-  <!-- ======================= 统计栏（自动生成） ======================= -->
-  <section class="stats" id="stats" aria-label="数据统计"></section>
-
-  <!-- ======================= 主内容 ======================= -->
-  <main id="projects">
-    <!-- 工具栏：搜索、标签筛选、视图切换 -->
-    <div class="toolbar">
-      <div class="toolbar-top">
-        <label class="search-wrap">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="search" type="search" placeholder="搜索项目名称、简介或标签…" autocomplete="off" aria-label="搜索项目">
-          <span class="search-kbd" aria-hidden="true">/</span>
-        </label>
-        <div class="toolbar-right">
-          <span class="result-count" id="resultCount"></span>
-          <div class="view-switch" id="viewSwitch" role="group" aria-label="切换视图">
-            <button type="button" data-view="grid" aria-pressed="true">卡片</button>
-            <button type="button" data-view="list" aria-pressed="false">列表</button>
+<div class="pager" id="pager">
+  <div class="pager-track" id="pagerTrack">
+    <!-- ==================== 第 1 页：主页 ==================== -->
+    <div class="page page-main" id="pageMain">
+      <div class="container">
+        <!-- ======================= 简洁简介 ======================= -->
+        <section class="intro" aria-label="站点简介">
+          <div class="intro-main">
+            <p class="intro-kicker">stanton-site · 个人项目索引</p>
+            <h1>Stanton</h1>
+            <p class="intro-desc">把数学、化学与游戏做成看得见、能动手试的静态网页。</p>
+            <p class="intro-meta" id="heroCount"></p>
           </div>
-        </div>
+          <div class="intro-actions">
+            <a class="btn btn-primary" href="#projects">浏览项目</a>
+            <a class="btn btn-secondary" href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </section>
+
+        <!-- ======================= 统计栏（自动生成） ======================= -->
+        <section class="stats" id="stats" aria-label="数据统计"></section>
+
+        <!-- ======================= 主内容 ======================= -->
+        <main id="projects">
+          <!-- 工具栏：搜索、标签筛选、视图切换 -->
+          <div class="toolbar">
+            <div class="toolbar-top">
+              <label class="search-wrap">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="search" type="search" placeholder="搜索项目名称、简介或标签…" autocomplete="off" aria-label="搜索项目">
+                <span class="search-kbd" aria-hidden="true">/</span>
+              </label>
+              <div class="toolbar-right">
+                <span class="result-count" id="resultCount"></span>
+                <div class="view-switch" id="viewSwitch" role="group" aria-label="切换视图">
+                  <button type="button" data-view="grid" aria-pressed="true">卡片</button>
+                  <button type="button" data-view="list" aria-pressed="false">列表</button>
+                </div>
+              </div>
+            </div>
+            <nav id="tags" class="tags" aria-label="标签筛选"></nav>
+          </div>
+
+          <div id="sections"></div>                                              <!-- 项目列表，自动出现在这里 -->
+          <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
+          <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，按 added 日期自动生成 -->
+        </main>
       </div>
-      <nav id="tags" class="tags" aria-label="标签筛选"></nav>
     </div>
 
-    <div id="sections"></div>                                              <!-- 项目列表，自动出现在这里 -->
-    <section class="about" id="about" aria-label="关于我"></section>       <!-- 关于我，内容来自 PROFILE -->
-    <section class="log" id="log" aria-label="更新日志"></section>         <!-- 更新日志，按 added 日期自动生成 -->
-  </main>
+    <!-- ==================== 第 2 页：AI 独立页 ==================== -->
+    <div class="page page-ai is-collapsed" id="pageAi" aria-hidden="true">
+      <div class="container">
+        <div id="aiPage"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <footer>
@@ -114,7 +132,7 @@
 window.SECTIONS = [
   { id: "game", title: "游戏", icon: "🎮", desc: "动手玩一玩" },
   { id: "edu",  title: "教育", icon: "📚", desc: "边看边学" },
-  { id: "ai",   title: "AI",   icon: "🤖", desc: "" },
+  { id: "ai",   title: "AI",   icon: "🤖", desc: "AI 实验与工具", standalone: true },
 ];
 
 

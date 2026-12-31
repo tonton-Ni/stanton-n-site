@@ -10,10 +10,14 @@
   "use strict";
 
   const sections = window.SECTIONS || [];
+  const mainSections = sections.filter(s => !s.standalone);
+  const aiSection = sections.find(s => s.standalone) || null;
   const items = (window.ITEMS || [])
     .filter(g => g && g.id && g.title && !g.hidden)
     .sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+  const mainItems = aiSection ? items.filter(g => g.section !== aiSection.id) : items;
   const profile = window.PROFILE || {};
+  const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const $ = id => document.getElementById(id);
   const sectionsEl = $("sections");
@@ -21,9 +25,16 @@
   const search = $("search");
   const resultCount = $("resultCount");
   const viewSwitch = $("viewSwitch");
+  const pager = $("pager");
+  const pagerTrack = $("pagerTrack");
+  const pageMain = $("pageMain");
+  const pageAi = $("pageAi");
+  const mobilePager = $("mobilePager");
 
   let activeTag = "全部";
   let viewMode = "grid";
+  let currentPage = "main";
+  let settleTimer = 0;
 
   try {
     const savedView = localStorage.getItem("stanton_view");
@@ -80,14 +91,90 @@
     }
   }
 
-  // ---------- 2. 顶部导航 ----------
+  // ---------- 2. 顶部导航与双页切换 ----------
   function renderNav() {
     const nav = $("nav");
     if (!nav) return;
-    const links = sections.map(s => `<a href="#sec-${esc(s.id)}">${esc(s.title)}</a>`);
-    if ($("about")) links.push('<a href="#about">关于我</a>');
-    if ($("log")) links.push('<a href="#log">更新日志</a>');
+    const links = sections.map(s => {
+      if (s.standalone) {
+        return `<a href="#${esc(s.id)}" data-page="ai">${esc(s.title)}</a>`;
+      }
+      return `<a href="#sec-${esc(s.id)}" data-page="main" data-anchor="sec-${esc(s.id)}">${esc(s.title)}</a>`;
+    });
+    if ($("about")) links.push('<a href="#about" data-page="main" data-anchor="about">关于我</a>');
+    if ($("log")) links.push('<a href="#log" data-page="main" data-anchor="log">更新日志</a>');
     nav.innerHTML = links.join("");
+  }
+
+  function syncNavState() {
+    const nav = $("nav");
+    if (nav) {
+      nav.querySelectorAll('a[data-page="ai"]').forEach(a => {
+        a.classList.toggle("active", currentPage === "ai");
+      });
+    }
+    if (mobilePager) {
+      mobilePager.querySelectorAll("button").forEach(b => {
+        const on = b.dataset.page === currentPage;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+    }
+  }
+
+  function setPageAccessibility() {
+    const onAi = currentPage === "ai";
+    if (pageMain) {
+      pageMain.setAttribute("aria-hidden", String(onAi));
+      if ("inert" in pageMain) pageMain.inert = onAi;
+    }
+    if (pageAi) {
+      pageAi.setAttribute("aria-hidden", String(!onAi));
+      if ("inert" in pageAi) pageAi.inert = !onAi;
+    }
+  }
+
+  function goToPage(target, opts) {
+    if (!aiSection || !pagerTrack || !pageMain || !pageAi) return;
+    const options = opts || {};
+    const next = target === "ai" ? "ai" : "main";
+    const changed = next !== currentPage;
+
+    clearTimeout(settleTimer);
+    pageMain.classList.remove("is-collapsed");
+    pageAi.classList.remove("is-collapsed");
+
+    currentPage = next;
+    pagerTrack.classList.remove("is-dragging");
+    pagerTrack.style.transform = "";
+    pagerTrack.classList.toggle("is-ai", next === "ai");
+
+    setPageAccessibility();
+    syncNavState();
+
+    const finish = () => {
+      if (currentPage === "ai") pageMain.classList.add("is-collapsed");
+      else pageAi.classList.add("is-collapsed");
+      if (options.anchor && currentPage === "main") {
+        const el = $(options.anchor);
+        if (el) el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+      }
+    };
+
+    if (options.instant || reduceMotion || !changed) {
+      finish();
+      if (changed || options.scrollTop) window.scrollTo(0, 0);
+    } else {
+      window.scrollTo(0, 0);
+      settleTimer = setTimeout(finish, 360);
+    }
+
+    if (options.updateHash !== false) {
+      const hash = next === "ai" ? "#" + aiSection.id : (options.anchor ? "#" + options.anchor : "#top");
+      if (location.hash !== hash) {
+        try { history.pushState(null, "", hash); } catch (_) { location.hash = hash; }
+      }
+    }
   }
 
   // ---------- 3. 简介与统计 ----------
@@ -102,13 +189,14 @@
     const el = $("stats");
     if (!el) return;
     const data = [{ label: "全部项目", value: items.length }]
-      .concat(sections.map(s => ({ label: s.title, value: inSection(s).length })))
+      .concat(sections.map(s => ({ label: s.title, value: inSection(s).length, page: s.standalone ? "ai" : "" })))
       .concat([
         { label: "标签分类", value: new Set(items.flatMap(g => g.tags || [])).size },
         { label: "外部依赖", value: 0 },
       ]);
-    el.innerHTML = data.map(d =>
-      `<div class="stat"><b>${d.value}</b><span>${esc(d.label)}</span></div>`
+    el.innerHTML = data.map(d => d.page === "ai"
+      ? `<a class="stat stat-link" href="#${esc(aiSection ? aiSection.id : "ai")}" data-page="ai"><b>${d.value}</b><span>${esc(d.label)} →</span></a>`
+      : `<div class="stat"><b>${d.value}</b><span>${esc(d.label)}</span></div>`
     ).join("");
   }
 
@@ -160,7 +248,7 @@
   }
 
   function renderTags() {
-    const all = ["全部"].concat(Array.from(new Set(items.flatMap(g => g.tags || []))));
+    const all = ["全部"].concat(Array.from(new Set(mainItems.flatMap(g => g.tags || []))));
     tagsEl.innerHTML = all.map(t =>
       `<button type="button" class="${t === activeTag ? "on" : ""}" data-tag="${esc(t)}">${esc(t)}</button>`
     ).join("");
@@ -183,7 +271,7 @@
       (!q || [g.title, g.subtitle, g.desc, g.id].concat(g.tags || []).join(" ").toLowerCase().includes(q));
 
     let totalShown = 0;
-    const html = sections.map(s => {
+    const html = mainSections.map(s => {
       const list = inSection(s).filter(match);
       totalShown += list.length;
       if (filtering && !list.length) return "";
@@ -206,7 +294,7 @@
     }).join("");
 
     if (resultCount) {
-      resultCount.textContent = filtering ? `匹配 ${totalShown} / ${items.length} 项` : `共 ${items.length} 项`;
+      resultCount.textContent = filtering ? `匹配 ${totalShown} / ${mainItems.length} 项` : `共 ${mainItems.length} 项`;
     }
 
     if (!html) {
@@ -218,6 +306,36 @@
     }
 
     sectionsEl.innerHTML = html;
+  }
+
+  function renderAiPage() {
+    const el = $("aiPage");
+    if (!el || !aiSection) return;
+    const list = inSection(aiSection);
+    const content = list.length
+      ? (viewMode === "list"
+          ? `<ul class="list">${list.map((g, i) => renderRow(g, i)).join("")}</ul>`
+          : `<ul class="grid">${list.map((g, i) => renderCard(g, i)).join("")}</ul>`)
+      : `<div class="ai-empty">
+           <strong>暂无 AI 项目</strong>
+           <p>后续在 <code>index.html</code> 的 <code>window.ITEMS</code> 中添加 <code>section: "${esc(aiSection.id)}"</code> 即可显示在这里。</p>
+         </div>`;
+
+    el.innerHTML = `
+      <div class="ai-page">
+        <div class="ai-bar">
+          <button type="button" class="back-btn" data-page="main">← 返回主页</button>
+          <span class="pager-hint">左右滑动可切换 · 第 2 / 2 页</span>
+        </div>
+        <div class="ai-head">
+          <div>
+            <h1>${esc(aiSection.title)}</h1>
+            ${aiSection.desc ? `<p>${esc(aiSection.desc)}</p>` : ""}
+          </div>
+          <span class="sec-count">${list.length} 项</span>
+        </div>
+        ${content}
+      </div>`;
   }
 
   // ---------- 5. 关于我 ----------
@@ -316,8 +434,98 @@
       try { localStorage.setItem("stanton_view", viewMode); } catch (_) {}
       syncViewButtons();
       renderProjects();
+      renderAiPage();
     });
   }
+
+  // 点击顶部导航、返回按钮、品牌或 AI 统计卡片时触发滑动切换
+  document.addEventListener("click", e => {
+    const trigger = e.target.closest("[data-page]");
+    if (!trigger) return;
+    const targetPage = trigger.dataset.page;
+    const anchor = trigger.dataset.anchor || "";
+    if (targetPage === "ai") {
+      e.preventDefault();
+      goToPage("ai");
+    } else if (targetPage === "main") {
+      if (currentPage === "ai") {
+        e.preventDefault();
+        goToPage("main", { anchor });
+      }
+    }
+  });
+
+  // 触摸左右滑动切换（仅在明确横向滑动时接管，避免干扰纵向滚动）
+  function initSwipe() {
+    if (!pager || !pagerTrack || !aiSection) return;
+    let startX = 0, startY = 0, dx = 0, dragging = false, locked = "";
+
+    pager.addEventListener("touchstart", e => {
+      if (e.touches.length !== 1) return;
+      if (e.target.closest("input, textarea, .tags")) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dx = 0;
+      locked = "";
+      dragging = true;
+    }, { passive: true });
+
+    pager.addEventListener("touchmove", e => {
+      if (!dragging || e.touches.length !== 1) return;
+      const mx = e.touches[0].clientX - startX;
+      const my = e.touches[0].clientY - startY;
+      if (!locked) {
+        if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        locked = Math.abs(mx) > Math.abs(my) * 1.25 ? "x" : "y";
+        if (locked === "x") {
+          clearTimeout(settleTimer);
+          pageMain.classList.remove("is-collapsed");
+          pageAi.classList.remove("is-collapsed");
+          pagerTrack.classList.add("is-dragging");
+        }
+      }
+      if (locked !== "x") return;
+      dx = mx;
+      const base = currentPage === "ai" ? -50 : 0;
+      let pct = base + (dx / pager.offsetWidth) * 50;
+      pct = Math.max(-50, Math.min(0, pct));
+      pagerTrack.style.transform = `translate3d(${pct}%, 0, 0)`;
+    }, { passive: true });
+
+    const endSwipe = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (locked !== "x") return;
+      pagerTrack.classList.remove("is-dragging");
+      pagerTrack.style.transform = "";
+      const threshold = Math.min(90, pager.offsetWidth * 0.2);
+      if (currentPage === "main" && dx < -threshold) {
+        goToPage("ai");
+      } else if (currentPage === "ai" && dx > threshold) {
+        goToPage("main");
+      } else {
+        pagerTrack.classList.toggle("is-ai", currentPage === "ai");
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          if (currentPage === "ai") pageMain.classList.add("is-collapsed");
+          else pageAi.classList.add("is-collapsed");
+        }, reduceMotion ? 0 : 360);
+      }
+    };
+
+    pager.addEventListener("touchend", endSwipe, { passive: true });
+    pager.addEventListener("touchcancel", endSwipe, { passive: true });
+  }
+
+  window.addEventListener("hashchange", () => {
+    if (!aiSection) return;
+    if (location.hash === "#" + aiSection.id) {
+      goToPage("ai", { updateHash: false });
+    } else if (currentPage === "ai") {
+      const anchor = location.hash.slice(1);
+      goToPage("main", { anchor: anchor && anchor !== "top" ? anchor : "", updateHash: false });
+    }
+  });
 
   search.addEventListener("input", renderProjects);
   search.addEventListener("keydown", e => {
@@ -356,6 +564,15 @@
   renderTags();
   syncViewButtons();
   renderProjects();
+  renderAiPage();
+  initSwipe();
+
+  if (aiSection && location.hash === "#" + aiSection.id) {
+    goToPage("ai", { instant: true, updateHash: false });
+  } else {
+    setPageAccessibility();
+    syncNavState();
+  }
 
   const yearEl = $("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
