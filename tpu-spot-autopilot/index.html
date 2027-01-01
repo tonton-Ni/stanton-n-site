@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="TPU Spot Autopilot：基于 $0 免费 e2-micro 守夜机的双区错峰 Spot Cloud TPU 全自动无人值守训练框架。">
+<meta name="theme-color" content="#f6f6f4">
+<title>TPU Spot Autopilot · 双区错峰自动化框架</title>
+<script>try{var t=localStorage.getItem("stanton_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(_){}</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f6f6f4;--surface:#ffffff;--surface-muted:#f0f0ed;
+  --ink:#18181b;--ink-secondary:#3f3f46;--dim:#71717a;
+  --line:#e4e4e0;--accent:#0f766e;--accent-soft:rgba(15,118,110,.08);
+  --ok:#15803d;--ok-bg:#f0fdf4;--ok-line:#bbf7d0;
+  --radius:10px;--max-w:920px;
+  --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#111113;--surface:#18181b;--surface-muted:#222226;
+  --ink:#f4f4f5;--ink-secondary:#d4d4d8;--dim:#9a9aa4;
+  --line:#27272a;--accent:#2dd4bf;--accent-soft:rgba(45,212,191,.12);
+  --ok:#4ade80;--ok-bg:rgba(74,222,128,.1);--ok-line:rgba(74,222,128,.28);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.topbar-inner{max-width:var(--max-w);margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.back{font-size:14px;color:var(--ink-secondary);padding:6px 10px;border-radius:6px}
+.back:hover{background:var(--surface-muted);color:var(--ink)}
+.theme-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+.wrap{max-width:var(--max-w);margin:0 auto;padding:36px 20px 64px}
+.hero{padding-bottom:28px;border-bottom:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.03em;margin:0 0 8px}
+h1{font-size:34px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+.badge{display:inline-block;font-size:12px;font-weight:600;color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line);padding:2px 8px;border-radius:999px;vertical-align:middle;margin-left:8px}
+.lead{color:var(--ink-secondary);font-size:16px;margin:0 0 18px;max-width:720px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:7px;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--surface)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn-primary:hover{opacity:.9;color:var(--bg)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 32px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.stat .num{font-family:var(--mono);font-size:20px;font-weight:700;margin:0}
+.stat .lbl{font-size:12px;color:var(--dim);margin:2px 0 0}
+section{margin-top:34px}
+h2{font-size:19px;margin:0 0 14px;letter-spacing:-.01em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+pre{margin:0;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.55;background:var(--surface-muted);padding:14px;border-radius:8px;color:var(--ink)}
+code{font-family:var(--mono);font-size:13px;background:var(--surface-muted);padding:1px 5px;border-radius:4px}
+ul{margin:0;padding-left:20px}
+li{margin:6px 0;color:var(--ink-secondary)}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media (max-width:720px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:28px}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="../index.html#ai">← 返回 AI 栏目</a>
+    <button type="button" class="theme-btn" id="themeBtn">深色</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <p class="kicker">open-source MLOps · MITNC-1.0 · EN / 中文</p>
+    <h1>TPU Spot Autopilot <span class="badge">实弹验证通关</span></h1>
+    <p class="lead">用一台 <strong>$0/月</strong> 的 GCP 永久免费 <code>e2-micro</code> 守夜机 + GitHub <code>stage.env</code> 声明式分发器，把随时被回收的 Spot Cloud TPU 变成零值守训练集群。任意训练代码（PyTorch/XLA、JAX、LLM、RL）即插即用，立省 ~70% 算力费。</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/tonton-Ni/tpu-spot-autopilot" target="_blank" rel="noopener">GitHub 代码仓 ↗</a>
+      <a class="btn" href="https://github.com/tonton-Ni/tpu-spot-autopilot/blob/main/README_ZH.md" target="_blank" rel="noopener">中文使用指南 ↗</a>
+      <a class="btn" href="../index.html">返回项目集</a>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><p class="num">$0 / mo</p><p class="lbl">免费 e2-micro 守夜机</p></div>
+    <div class="stat"><p class="num">2m 36s</p><p class="lbl">跨区抢回新 TPU 实测</p></div>
+    <div class="stat"><p class="num">~10 min</p><p class="lbl">EU→US 全自动恢复续训</p></div>
+    <div class="stat"><p class="num">1 行</p><p class="lbl">改 stage.env 切换阶段</p></div>
+  </div>
+
+  <section>
+    <h2>核心机制</h2>
+    <div class="card">
+      <ul>
+        <li><strong>优先原地重启 + 双区错峰</strong>：掉线时优先尝试原地 <code>start</code>（保本地 100GB 盘、零重装零重下）；失败再按 UTC 时差在 <code>europe-west4-b ↔ us-west1-c</code> 间错峰新建。</li>
+        <li><strong>双在线熔断器 + 状态机守护</strong>：耐心监听 <code>CREATING / REPAIRING → READY</code>（最长 10 分钟）；若异常出现双区同时在线，自动清理重复机防止双倍计费。</li>
+        <li><strong>15 行格式化阶段模板</strong>：所有读密钥、HF/GCS 断点与语料快拉、自动接力逻辑抽离进 <code>stages/_common.sh</code>，改 <code>stage.env</code> 一行即可切阶段。</li>
+        <li><strong>真实实弹战绩</strong>：2027-01-01 完成 <code>europe-west4-b → us-west1-c</code> 零人工跨大洲迁徙，新机自动装完 <code>torch_xla + jax==0.4.33</code>、拉回 11 GB <code>.bin</code> 语料与断点，10 分钟内恢复 <strong>98,155 tok/s</strong>。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>极简 stage.env 示例</h2>
+    <div class="card">
+<pre>STAGE=pretrain_stable          # pretrain_stable | anneal_decay | sft_tpu | idle
+AUTO_NEXT_STAGE=anneal_decay   # 跑满自动接力下一阶段
+HF_MODEL_REPO="you/my-model"
+HF_DATA_REPO="you/my-bins"
+GCS_BUCKET="gs://same-region-bucket/run1"  # 同区免费内网同步</pre>
+    </div>
+  </section>
+
+  <footer>
+    <span>TPU Spot Autopilot · MITNC-1.0</span>
+    <span><a href="https://github.com/tonton-Ni/tpu-spot-autopilot" target="_blank" rel="noopener">GitHub</a> · <a href="../dunto-0.1b/index.html">实战案例：墩桶 dunto 0.1B</a></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var btn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  function sync(){ btn.textContent = root.dataset.theme === "dark" ? "浅色" : "深色"; }
+  sync();
+  btn.addEventListener("click", function(){
+    var next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("stanton_theme", next); } catch(_) {}
+    sync();
+  });
+})();
+</script>
+</body>
+</html>

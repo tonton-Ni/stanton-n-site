@@ -88,8 +88,8 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 <main class="wrap">
   <div class="hero">
     <p class="kicker">chat-0.1B · from scratch in pure PyTorch</p>
-    <h1>墩桶 dunto <span class="badge">v1 完成 · v2 蒸馏中</span></h1>
-    <p class="lead">一个由墩墩和 Gemini 共同从零训练的 <strong>100.7M（0.1B）</strong> 纯中文对话小模型——坦率承认自己是 AI，但完全没有客服腔调，主打自然、简短、有情绪价值。</p>
+    <h1>墩桶 dunto <span class="badge">v2 已归档 · 20B 狂飙中</span></h1>
+    <p class="lead">一个由墩墩和 Gemini 共同从零训练的 <strong>100.7M（0.1B）</strong> 纯中文对话小模型——坦率承认自己是 AI，零客服腔调。已完成 8B 退火与 15k 蒸馏 <strong>v2</strong>，正于 Spot TPU <code>v5e-1</code>（Pallas FlashAttention，<strong>~97–98k tok/s</strong>）全自动冲刺 <strong>20B</strong> 生活常识底模。</p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/tonton-Ni/chat-0.1B" target="_blank" rel="noopener">GitHub 代码仓 ↗</a>
       <a class="btn" href="https://huggingface.co/stanton-Ni/chat-0.1B-base" target="_blank" rel="noopener">Hugging Face 权重 ↗</a>
@@ -99,33 +99,33 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
 
   <div class="stats">
     <div class="stat"><p class="num">100.69M</p><p class="lbl">精确参数量（Weight Tying）</p></div>
-    <div class="stat"><p class="num">8.13B</p><p class="lbl">已吃不重复中文 Tokens</p></div>
-    <div class="stat"><p class="num">2.19</p><p class="lbl">退火最低 Loss (step 770)</p></div>
-    <div class="stat"><p class="num">v5e-1</p><p class="lbl">当前蒸馏主力 TPU</p></div>
+    <div class="stat"><p class="num">13.5B / 20B</p><p class="lbl">已吃中文词元（进行中）</p></div>
+    <div class="stat"><p class="num">97k tok/s</p><p class="lbl">TPU v5e-1 稳态（2.23× L4）</p></div>
+    <div class="stat"><p class="num">2.48</p><p class="lbl">混合生活常识 Loss（4.67→2.48）</p></div>
   </div>
 
   <section>
-    <h2>四阶段训练流水线</h2>
+    <h2>训练流水线</h2>
     <div class="pipeline">
       <div class="stage">
         <span class="tag">STAGE 1 · 已完成</span>
-        <h3>Stable 预训练</h3>
-        <p><code>lr=6e-4</code>，12B <code>chinese-fineweb-edu</code> 跑至 <code>step 15,500</code>（8.13B，可续）。</p>
+        <h3>8B 预训练 &amp; 退火</h3>
+        <p>L4 跑完 8.13B <code>chinese-fineweb-edu</code>，WSD 退火最低 Loss <code>2.1894</code>。</p>
       </div>
       <div class="stage">
         <span class="tag">STAGE 2 · 已完成</span>
-        <h3>WSD 退火精炼</h3>
-        <p>800 步 <code>lr→0</code>，Loss 突破 2.20 创下 <code>2.1894</code>，<code>gnorm 0.13</code>。</p>
-      </div>
-      <div class="stage">
-        <span class="tag">STAGE 3 · 已完成</span>
-        <h3>SFT 对话微调</h3>
-        <p>无 system prompt，学会 <code>&lt;|im_end|&gt;</code> 停句与墩桶人设。</p>
+        <h3>v1 / v2 蒸馏 SFT</h3>
+        <p>Colab L4 + vLLM 蒸馏 14,959 条口语对话；修复 <code>XLA_USE_BF16=1</code> 冻权重坑后归档 HF。</p>
       </div>
       <div class="stage active">
-        <span class="tag">STAGE 4 · v2 蒸馏中</span>
-        <h3>SimPO + 蒸馏升级</h3>
-        <p>v1 已归档 HF；正于 Spot <code>v5e-1</code> 用 <code>Qwen2.5-7B</code> 蒸馏 15k 精品对话。</p>
+        <span class="tag">STAGE 3 · 狂飙中</span>
+        <h3>8B → 20B 常识续训</h3>
+        <p>去百科腔 4 源混合（Zhihu + SkyPile + Edu + Stories），<code>tpu-spot-autopilot</code> 全自动托管。</p>
+      </div>
+      <div class="stage">
+        <span class="tag">STAGE 4 · 自动接力</span>
+        <h3>20B 退火 → v3 对齐</h3>
+        <p>满 20B 自动衔接 <code>anneal_20b</code>，再补多轮纠错蒸馏 + On-policy SimPO。</p>
       </div>
     </div>
   </section>
@@ -140,7 +140,7 @@ footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-si
           <tr><td>隐藏维度 / FFN</td><td><code>768</code> / <code>2048</code></td><td>SwiGLU 激活，RMSNorm 归一化</td></tr>
           <tr><td>层数 / 注意力</td><td><code>14</code> 层 · GQA <code>12:4</code></td><td>RoPE 旋转位置编码，PYTorch 原生 SDPA</td></tr>
           <tr><td>上下文长度</td><td><code>1024</code></td><td>离线 <code>uint16</code> <code>.bin</code> + <code>np.memmap</code> 高速切片</td></tr>
-          <tr><td>训练硬件与精度</td><td>1× NVIDIA L4 (24GB)</td><td>原生 <code>bfloat16</code> + <code>torch.compile</code> + <code>fused AdamW</code></td></tr>
+          <tr><td>训练硬件与精度</td><td>1× Spot TPU <code>v5e-1</code></td><td>FP32 主权重 + <code>autocast(bf16)</code> + Pallas FlashAttention</td></tr>
         </tbody>
       </table>
     </div>
