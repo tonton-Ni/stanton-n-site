@@ -351,17 +351,19 @@
          <div><h4>${esc(f.title || "")}</h4><p>${esc(f.desc || "")}</p></div>
        </div>`
     ).join("");
-    const links = (profile.links || []).map(l =>
-      `<a class="link-pill" href="${esc(l.href || "#")}" target="_blank" rel="noopener">${esc(l.label || "链接")} ↗</a>`
-    ).join("");
+    const links = (profile.links || []).map(l => {
+      const ext = l.internal ? "" : ' target="_blank" rel="noopener"';
+      const arrow = l.internal ? "→" : "↗";
+      return `<a class="link-pill" href="${esc(l.href || "#")}"${ext}>${esc(l.label || "链接")} ${arrow}</a>`;
+    }).join("");
 
     el.innerHTML = `
       <div class="sec-head">
         <div class="sec-title-group"><h2>关于我</h2></div>
-        <span class="sec-count">${esc(profile.name)}</span>
+        <a class="sec-count" href="journey/index.html" style="text-decoration:none;color:inherit">查看我的历程 →</a>
       </div>
       <div class="about-grid">
-        <article class="panel profile">
+        <article class="panel profile" onclick="if(!event.target.closest('a'))location.href='journey/index.html'" style="cursor:pointer" title="点击进入我的 3 个月 AI 探索历程">
           <div class="avatar" aria-hidden="true">${esc(profile.monogram || [...String(profile.name)][0])}</div>
           <div class="profile-main">
             <h3 class="profile-name">${esc(profile.name)}${profile.status ? `<span class="status">${esc(profile.status)}</span>` : ""}</h3>

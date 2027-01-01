@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Stanton 的 3 个月 AI 探索历程：从元宝 hy3 碰壁与 WorkBuddy 起步，到从零训练 dunto 0.1B 与开源双区 Spot TPU 自动化。">
+<meta name="theme-color" content="#f6f6f4">
+<title>我的 AI 历程 · Stanton</title>
+<script>try{var t=localStorage.getItem("stanton_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(_){}</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f6f6f4;--surface:#ffffff;--surface-muted:#efefeb;
+  --ink:#18181b;--ink-secondary:#3f3f46;--dim:#71717a;
+  --line:#e4e4e0;--accent:#1d4ed8;--accent-2:#0f766e;--accent-soft:rgba(29,78,216,.08);
+  --fail:#b45309;--fail-bg:#fffbeb;--fail-line:#fde68a;
+  --ok:#15803d;--ok-bg:#f0fdf4;--ok-line:#bbf7d0;
+  --radius:14px;--max-w:880px;
+  --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f1013;--surface:#17181d;--surface-muted:#22242c;
+  --ink:#f4f4f5;--ink-secondary:#d4d4d8;--dim:#9ca3af;
+  --line:#272932;--accent:#60a5fa;--accent-2:#2dd4bf;--accent-soft:rgba(96,165,250,.13);
+  --fail:#fbbf24;--fail-bg:rgba(251,191,36,.1);--fail-line:rgba(251,191,36,.3);
+  --ok:#4ade80;--ok-bg:rgba(74,222,128,.1);--ok-line:rgba(74,222,128,.3);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font);font-size:15px;line-height:1.68;
+  -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(640px 280px at 15% 0%, rgba(29,78,216,.07), transparent 70%),
+    radial-gradient(520px 260px at 88% 4%, rgba(15,118,110,.07), transparent 70%);
+}
+a{color:inherit;text-decoration:none}
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar-inner{max-width:var(--max-w);margin:0 auto;padding:0 20px;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.back{font-size:14px;color:var(--ink-secondary);padding:6px 10px;border-radius:7px}
+.back:hover{background:var(--surface-muted);color:var(--ink)}
+.theme-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:7px;padding:5px 11px;font-size:13px;cursor:pointer}
+.wrap{max-width:var(--max-w);margin:0 auto;padding:38px 20px 72px}
+
+.hero{padding-bottom:26px;border-bottom:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;margin:0 0 10px}
+h1{font-size:36px;line-height:1.18;margin:0 0 12px;letter-spacing:-.025em}
+.lead{font-size:16px;color:var(--ink-secondary);margin:0;max-width:680px}
+.lead strong{color:var(--ink)}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 28px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat .num{font-family:var(--mono);font-size:21px;font-weight:700;margin:0}
+.stat .lbl{font-size:12px;color:var(--dim);margin:2px 0 0}
+
+.chapters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.chapters button{
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-secondary);
+  padding:6px 13px;border-radius:999px;font-size:13px;cursor:pointer;font-family:inherit;
+  transition:all .16s ease;
+}
+.chapters button:hover{border-color:var(--accent);color:var(--accent)}
+.chapters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+
+.timeline{position:relative;margin:0;padding:0 0 0 28px;list-style:none}
+.timeline::before{
+  content:"";position:absolute;left:9px;top:12px;bottom:12px;width:2px;
+  background:linear-gradient(180deg,var(--accent),var(--accent-2),var(--ok));
+  opacity:.35;border-radius:2px;
+}
+.chapter-banner{
+  margin:28px 0 14px -28px;padding:8px 14px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--surface-muted);border:1px solid var(--line);
+  font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--ink-secondary);
+}
+.chapter-banner .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+
+.node{
+  position:relative;margin:0 0 14px;padding:16px 18px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.node:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--accent) 45%,var(--line));box-shadow:0 6px 20px rgba(0,0,0,.05)}
+.node::before{
+  content:"";position:absolute;left:-24px;top:22px;width:12px;height:12px;
+  border-radius:50%;background:var(--surface);border:2.5px solid var(--accent);
+}
+.node.is-fail{border-color:var(--fail-line);background:var(--fail-bg)}
+.node.is-fail::before{border-color:var(--fail)}
+.node.is-live{border-color:var(--ok-line);background:var(--ok-bg)}
+.node.is-live::before{border-color:var(--ok);box-shadow:0 0 0 4px rgba(34,197,94,.2)}
+.node.is-hidden{display:none}
+
+.node-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.step-num{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:999px}
+.node.is-fail .step-num{color:var(--fail);background:transparent;border:1px solid var(--fail-line)}
+.node.is-live .step-num{color:var(--ok);background:transparent;border:1px solid var(--ok-line)}
+.node-title{font-size:16px;font-weight:700;margin:0}
+.node-desc{margin:4px 0 0;font-size:14px;color:var(--ink-secondary)}
+.node-desc code{font-family:var(--mono);font-size:12.5px;background:var(--surface-muted);padding:1px 5px;border-radius:4px}
+.node-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{font-size:12px;font-weight:600;color:var(--accent);padding:3px 9px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.chip:hover{border-color:var(--accent)}
+
+.quote{
+  margin-top:34px;padding:20px 22px;border-radius:var(--radius);
+  background:var(--surface);border:1px solid var(--line);
+  font-size:15px;color:var(--ink-secondary);
+}
+.quote strong{color:var(--ink)}
+
+footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+footer a:hover{color:var(--accent)}
+@media (max-width:680px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:28px}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="../index.html#about">← 返回主页 · 关于我</a>
+    <button type="button" class="theme-btn" id="themeBtn">深色</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <p class="kicker">STANTON · 90-DAY AI &amp; BUILDER JOURNEY</p>
+    <h1>我的 3 个月探索世界</h1>
+    <p class="lead">从元宝 <code>hy3</code> 碰壁、爸爸随口一句 <strong>“WorkBuddy 集成了各种模型，可以试试”</strong> 开始——<strong>只用了 3 个月</strong>，一路踩坑、折腾、推翻重来，直到从零训出 1 亿参数中文大模型 <strong>墩桶 dunto</strong>，并开源双区 Spot TPU 自动续训框架。</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><p class="num">3 个月</p><p class="lbl">从零起步到独立开源</p></div>
+    <div class="stat"><p class="num">18 站</p><p class="lbl">完整手绘路线图存档</p></div>
+    <div class="stat"><p class="num">100.7M</p><p class="lbl">dunto 自训中文大模型</p></div>
+    <div class="stat"><p class="num">97k tok/s</p><p class="lbl">Spot TPU v5e-1 狂飙中</p></div>
+  </div>
+
+  <div class="chapters" id="chapters" role="group" aria-label="按阶段筛选">
+    <button type="button" class="on" data-ch="all">全部 18 站</button>
+    <button type="button" data-ch="1">一 · 工具起步</button>
+    <button type="button" data-ch="2">二 · 多工具摸索</button>
+    <button type="button" data-ch="3">三 · Agent 觉醒</button>
+    <button type="button" data-ch="4">四 · 打开世界</button>
+    <button type="button" data-ch="5">五 · 爆发与开源</button>
+  </div>
+
+  <ol class="timeline" id="timeline">
+    <li class="chapter-banner" data-ch="1"><span class="dot"></span>第一章 · 工具起步与笔记系统</li>
+    <li class="node" data-ch="1">
+      <div class="node-top"><span class="step-num">#01</span><h3 class="node-title">元宝 hy3 碰壁 → 爸爸推荐 WorkBuddy</h3></div>
+      <p class="node-desc">一开始用元宝的 <code>hy3</code> 辅助学习却屡屡碰壁。什么都不懂的时候，爸爸随口说了一句“WorkBuddy 集成了各种模型，可以试试”——旅途就这样开始了。</p>
+    </li>
+    <li class="node" data-ch="1">
+      <div class="node-top"><span class="step-num">#02</span><h3 class="node-title">Markdown、LaTeX 与 Obsidian</h3></div>
+      <p class="node-desc">发现 WorkBuddy 的便利后，顺手学会了 Markdown 和 LaTeX，开始用 Obsidian 系统记录自己的学习笔记。</p>
+    </li>
+    <li class="node" data-ch="1">
+      <div class="node-top"><span class="step-num">#03</span><h3 class="node-title">Kimi Plus → Kimi Pro &amp; API Key</h3></div>
+      <p class="node-desc">订阅 Kimi Plus 感受到它的强悍，升级 Kimi Pro 后第一次搞懂 API Key，把 Kimi 接进 WorkBuddy；也初碰了 <code>kimi cli / tui</code>（当时觉得“只是酷，还不知道有啥用”）。</p>
+    </li>
+
+    <li class="chapter-banner" data-ch="2"><span class="dot"></span>第二章 · 多工具摸索与第一次做项目</li>
+    <li class="node" data-ch="2">
+      <div class="node-top"><span class="step-num">#04</span><h3 class="node-title">试用 kimi code</h3></div>
+      <p class="node-desc">觉得 WorkBuddy 消耗较快，转头玩了 <code>kimi code</code>，但很快发现它<strong>不适合自己学习</strong>，果断停用。</p>
+    </li>
+    <li class="node" data-ch="2">
+      <div class="node-top"><span class="step-num">#05</span><h3 class="node-title">Qoder、loomy 与 Codex harness 壳</h3></div>
+      <p class="node-desc">为了增加额度尝试用 Qoder、loomy 反代 <strong>Codex</strong>（重点是体验 Codex 这个 <code>harness</code> 壳，而不是模型本身），兜兜转转后把学习放回了 WorkBuddy。</p>
+    </li>
+    <li class="node" data-ch="2">
+      <div class="node-top"><span class="step-num">#06</span><h3 class="node-title">接触中转站的 GPT 与 Claude</h3></div>
+      <p class="node-desc">通过中转站第一次真正体验到 GPT 和 Claude（非直订），期间也做出了自己的第一个直观可视化 <code>.html</code> 页面。</p>
+    </li>
+    <li class="node" data-ch="2">
+      <div class="node-top"><span class="step-num">#07</span><h3 class="node-title">MiniMax M3.1 &amp;《力学沙盒》</h3></div>
+      <p class="node-desc">觉得一直只用 WorkBuddy 对技术还是一无所知，于是发现 <strong>MiniMax M3.1</strong> 的海量 token，订阅 <code>Mplan Go 49</code>，结合 Kimi Pro 一起做出《力学沙盒》等互动项目。</p>
+    </li>
+
+    <li class="chapter-banner" data-ch="3"><span class="dot"></span>第三章 · Agent 觉醒与工作流认知</li>
+    <li class="node" data-ch="3">
+      <div class="node-top"><span class="step-num">#08</span><h3 class="node-title">初识 Hermes 与 M4 发布</h3></div>
+      <p class="node-desc">开始接触 Hermes；<strong>M4</strong> 发布时，第一次为 AI 的自主性感到无比激动（后来因 M4 token 太少无奈劝退）。</p>
+    </li>
+    <li class="node" data-ch="3">
+      <div class="node-top"><span class="step-num">#09</span><h3 class="node-title">在 Hermes 里打造学习伙伴 Bot</h3></div>
+      <p class="node-desc">虽然遇到太慢、Bug 多的问题，还是在 Hermes 里创建了各种<strong>学习伙伴 Bot</strong>，并由此迷上了 Agent 的记忆与 Skill 机制。</p>
+    </li>
+    <li class="node" data-ch="3">
+      <div class="node-top"><span class="step-num">#10</span><h3 class="node-title">看清代码 Harness 的边界</h3></div>
+      <p class="node-desc">真正意识到<strong>代码 Harness 只适合开发、不适合自己学习</strong>，也由此建立了对现代代码工作流的第一手认知。</p>
+    </li>
+
+    <li class="chapter-banner" data-ch="4"><span class="dot"></span>第四章 · 推开新世界大门与 Google 生态</li>
+    <li class="node" data-ch="4">
+      <div class="node-top"><span class="step-num">#11</span><h3 class="node-title">走出翻墙第一步：umivpn 与维基百科</h3></div>
+      <p class="node-desc">下载了共享 IP 的 <code>umivpn</code>，第一次感受到维基百科的全面与信息自由——从那一刻起，仿佛无所畏惧。</p>
+    </li>
+    <li class="node" data-ch="4">
+      <div class="node-top"><span class="step-num">#12</span><h3 class="node-title">折腾 Lightsail → 拥抱 Google 生态</h3></div>
+      <p class="node-desc">一路跟 IP、账号、限额、Lightsail 实例斗智斗勇，最终顺利连上并爱上庞大的 Google 生态，成功用上 Gemini Pro。</p>
+    </li>
+
+    <li class="chapter-banner" data-ch="5"><span class="dot"></span>第五章 · 独立开发、开源与从零训大模型</li>
+    <li class="node" data-ch="5">
+      <div class="node-top"><span class="step-num">#13</span><h3 class="node-title">做出自己的游戏《WinterSiege》</h3></div>
+      <p class="node-desc">亲手做出了一款自己的游戏《WinterSiege》，并顺带摸到了 <code>CrazyGames</code>。</p>
+    </li>
+    <li class="node" data-ch="5">
+      <div class="node-top"><span class="step-num">#14</span><h3 class="node-title">发现 Colab &amp; 物理笔记本</h3></div>
+      <p class="node-desc">第一次用上 Google Colab，做出了属于自己的物理笔记本，尝到了云端免费算力的甜头。</p>
+    </li>
+    <li class="node" data-ch="5">
+      <div class="node-top"><span class="step-num">#15</span><h3 class="node-title">搭建个人网站</h3></div>
+      <p class="node-desc">先用 Cloudflare 二级域名（<code>workers.dev</code>）搭起个人站，如今也同步上线了你正在看的 <code>tonton-ni.github.io</code>。</p>
+    </li>
+    <li class="node" data-ch="5">
+      <div class="node-top"><span class="step-num">#16</span><h3 class="node-title">Gemini Learning Tools · MITNC-1.0 开源</h3></div>
+      <p class="node-desc">做出 <code>Gemini Learning Tools</code>，并第一次以 <code>MITNC-1.0</code> 协议把作品开源出去。</p>
+    </li>
+    <li class="node is-fail" data-ch="5">
+      <div class="node-top"><span class="step-num">#17 · 重要一摔</span><h3 class="node-title">做了 dundun 70M，但失败了</h3></div>
+      <p class="node-desc">第一次挑战从零训练 70M 中文小模型，结果失败了——但这恰好替下一版排干净了所有早期大坑。</p>
+    </li>
+    <li class="node is-live" data-ch="5">
+      <div class="node-top"><span class="step-num">#18 · 进行中</span><h3 class="node-title">dunto 100M（TPU 20B 冲刺）&amp; tpu-spot-autopilot</h3></div>
+      <p class="node-desc">跌倒爬起来，开做 <strong>墩桶 dunto 100M</strong>！由此第一次玩转 <strong>Cloud TPU</strong>，揪出 <code>XLA_USE_BF16=1</code> 冻权重坑、接入 Pallas FlashAttention 飙到 <strong>97k tok/s（2.23× L4）</strong>；同时独立开源了双区错峰 Spot 自动续训框架 <code>tpu-spot-autopilot</code>（实弹验证 ~10 分钟跨大洲全自动迁徙）。</p>
+      <div class="node-links">
+        <a class="chip" href="../dunto-0.1b/index.html">查看墩桶 dunto 0.1B →</a>
+        <a class="chip" href="../tpu-spot-autopilot/index.html">查看 TPU Spot Autopilot →</a>
+        <a class="chip" href="https://huggingface.co/stanton-Ni/chat-0.1B-base" target="_blank" rel="noopener">Hugging Face ↗</a>
+      </div>
+    </li>
+  </ol>
+
+  <div class="quote">
+    <strong>写给自己：</strong>这 3 个月最大的收获不是学会了多少语法，而是遇到问题敢动手、看数字不对敢问一句<em>“你确定是这个问题嘛？”</em>。故事还在继续，寒假见。
+  </div>
+
+  <footer>
+    <span>Stanton · 3 个月 AI 探索历程存档（2026.10 – 2027.01）</span>
+    <span><a href="../index.html">返回主页</a> · <a href="../index.html#ai">AI 栏目</a> · <a href="https://github.com/tonton-Ni" target="_blank" rel="noopener">GitHub ↗</a></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var btn = document.getElementById("themeBtn");
+  var root = document.documentElement;
+  function sync(){ btn.textContent = root.dataset.theme === "dark" ? "浅色" : "深色"; }
+  sync();
+  btn.addEventListener("click", function(){
+    var next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("stanton_theme", next); } catch(_) {}
+    sync();
+  });
+
+  var btns = document.querySelectorAll("#chapters button");
+  var nodes = document.querySelectorAll("#timeline > li");
+  btns.forEach(function(b){
+    b.addEventListener("click", function(){
+      btns.forEach(function(x){ x.classList.remove("on"); });
+      b.classList.add("on");
+      var ch = b.dataset.ch;
+      nodes.forEach(function(li){
+        var show = (ch === "all") || (li.dataset.ch === ch);
+        li.classList.toggle("is-hidden", !show);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
